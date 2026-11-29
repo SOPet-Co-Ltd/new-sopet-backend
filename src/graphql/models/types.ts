@@ -2327,6 +2327,9 @@ export class VendorCustomerType {
   @Field()
   isVerified!: boolean;
 
+  @Field()
+  isGuest!: boolean;
+
   @Field(() => Date, { nullable: true })
   lastLoginAt?: Date | null;
 

@@ -2592,6 +2592,7 @@ type VendorCustomerType {
   email: String
   fullName: String
   id: String!
+  isGuest: Boolean!
   isVerified: Boolean!
   lastLoginAt: DateTime
   phone: String!
