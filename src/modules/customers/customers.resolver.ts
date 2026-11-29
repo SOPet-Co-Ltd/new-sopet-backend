@@ -17,7 +17,6 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { UpdateCustomerAsAdminInput } from './customers.inputs';
 import { CreateAddressInput, UpdateAddressInput } from '../users/account.inputs';
-import { Customer } from '../../database/entities/customer.entity';
 import { SavedAddress } from '../../database/entities/saved-address.entity';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditAction, AuditResourceType } from '../audit-logs/audit-log.constants';
@@ -25,13 +24,23 @@ import { getAuditRequestContext } from '../audit-logs/audit-request-context';
 import { AuditActorType } from '../../database/entities/audit-log.entity';
 import type { GraphqlContext } from '../../graphql/loaders/graphql-context.types';
 
-function mapVendorCustomer(customer: Customer): VendorCustomerType {
+function mapVendorCustomer(customer: {
+  id: string;
+  phone: string;
+  fullName?: string | null;
+  email?: string | null;
+  isVerified: boolean;
+  lastLoginAt?: Date | null;
+  createdAt: Date;
+  isGuest?: boolean;
+}): VendorCustomerType {
   return {
     id: customer.id,
     phone: customer.phone,
     fullName: customer.fullName,
     email: customer.email,
     isVerified: customer.isVerified,
+    isGuest: customer.isGuest ?? false,
     lastLoginAt: customer.lastLoginAt,
     createdAt: customer.createdAt,
   };

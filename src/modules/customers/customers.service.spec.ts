@@ -115,6 +115,38 @@ describe('CustomersService', () => {
         NotFoundException,
       );
     });
+
+    it('returns a guest buyer who ordered from the store', async () => {
+      customerRepo.query.mockResolvedValue([
+        {
+          phone: '0811111111',
+          fullName: 'Guest Buyer',
+          email: 'guest@example.com',
+          createdAt: '2026-02-01T00:00:00.000Z',
+        },
+      ]);
+
+      const result = await service.findByIdForVendor('store-1', 'guest:0811111111');
+
+      expect(customerRepo.query).toHaveBeenCalledWith(
+        expect.stringContaining('oi.store_id = $1::uuid'),
+        ['store-1', '0811111111'],
+      );
+      expect(result).toMatchObject({
+        id: 'guest:0811111111',
+        phone: '0811111111',
+        fullName: 'Guest Buyer',
+        isGuest: true,
+      });
+    });
+
+    it('throws NotFound when the guest has no order from the store', async () => {
+      customerRepo.query.mockResolvedValue([]);
+
+      await expect(service.findByIdForVendor('store-1', 'guest:0899999999')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
   });
 
   describe('setActive', () => {
@@ -487,21 +519,55 @@ describe('CustomersService', () => {
       });
     });
 
-    it('clamps vendor customer limit to 100', async () => {
-      const qb = {
-        where: jest.fn().mockReturnThis(),
-        andWhere: jest.fn().mockReturnThis(),
-        orderBy: jest.fn().mockReturnThis(),
-        skip: jest.fn().mockReturnThis(),
-        take: jest.fn().mockReturnThis(),
-        getManyAndCount: jest.fn().mockResolvedValue([[{ id: 'cust-1' }], 10]),
-      };
-      customerRepo.createQueryBuilder.mockReturnValue(qb);
+    it('clamps vendor customer limit to 100 and keeps the list scoped to the store', async () => {
+      mockListQuery(10, [
+        {
+          id: 'cust-1',
+          phone: '0812345678',
+          fullName: 'Ann',
+          email: null,
+          isVerified: true,
+          lastLoginAt: null,
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          isGuest: false,
+        },
+      ]);
 
       const result = await service.findForVendorStore('store-1', 1, 1000, 'ann');
 
-      expect(qb.take).toHaveBeenCalledWith(100);
+      const listCall = listQueryCall();
+      expect(listCall?.[1]).toEqual(['store-1', '%ann%', 100, 0]);
+      expect(listCall?.[0]).toContain('oi.store_id = $1::uuid');
+      expect(listCall?.[0]).toContain("'guest:'");
       expect(result.pagination.limit).toBe(100);
+      expect(result.items[0]).toMatchObject({ id: 'cust-1', isGuest: false });
+    });
+
+    it('maps unmatched guest buyers who ordered from the store', async () => {
+      mockListQuery(1, [
+        {
+          id: 'guest:0811111111',
+          phone: '0811111111',
+          fullName: 'Guest Buyer',
+          email: 'guest@example.com',
+          isVerified: false,
+          lastLoginAt: null,
+          createdAt: '2026-02-01T00:00:00.000Z',
+          isGuest: true,
+        },
+      ]);
+
+      const result = await service.findForVendorStore('store-1', 1, 20);
+
+      const listCall = listQueryCall();
+      expect(listCall?.[1]).toEqual(['store-1', null, 20, 0]);
+      expect(listCall?.[0]).toContain('o.customer_id IS NULL');
+      expect(result.items[0]).toMatchObject({
+        id: 'guest:0811111111',
+        fullName: 'Guest Buyer',
+        isGuest: true,
+        createdAt: new Date('2026-02-01T00:00:00.000Z'),
+      });
     });
   });
 });
