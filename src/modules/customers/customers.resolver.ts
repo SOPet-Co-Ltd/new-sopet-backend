@@ -119,7 +119,10 @@ export class CustomersResolver {
   @Roles('admin')
   async adminCustomer(@Args('id') id: string): Promise<AdminCustomerType> {
     const customer = await this.customersService.findByIdForAdmin(id);
-    return mapAdminCustomer(customer);
+    return mapAdminCustomer({
+      ...customer,
+      isGuest: customer.isGuest ?? false,
+    });
   }
 
   @Query(() => AdminCustomerDetailType)
@@ -129,7 +132,10 @@ export class CustomersResolver {
     const customer = await this.customersService.findByIdForAdmin(id);
     const insights = await this.customersService.getInsightsForAdmin(id);
     return {
-      ...mapAdminCustomer(customer),
+      ...mapAdminCustomer({
+        ...customer,
+        isGuest: customer.isGuest ?? false,
+      }),
       insights,
     };
   }
@@ -140,8 +146,8 @@ export class CustomersResolver {
   async adminCustomerAddresses(
     @Args('customerId') customerId: string,
   ): Promise<SavedAddressType[]> {
-    await this.customersService.findByIdForAdmin(customerId);
-    const addresses = await this.usersService.getAddresses(customerId);
+    const registered = await this.customersService.requireRegisteredCustomer(customerId);
+    const addresses = await this.usersService.getAddresses(registered.id);
     return addresses.map(mapAddress);
   }
 
@@ -235,7 +241,7 @@ export class CustomersResolver {
     @CurrentUser('email') adminEmail?: string,
     @Context() context?: GraphqlContext,
   ): Promise<SavedAddressType> {
-    await this.customersService.findByIdForAdmin(customerId);
+    await this.customersService.requireRegisteredCustomer(customerId);
     const address = await this.usersService.createAddress(customerId, {
       ...input,
       amphoe: input.amphoe ?? input.city ?? '',
@@ -267,7 +273,7 @@ export class CustomersResolver {
     @CurrentUser('email') adminEmail?: string,
     @Context() context?: GraphqlContext,
   ): Promise<SavedAddressType> {
-    await this.customersService.findByIdForAdmin(customerId);
+    await this.customersService.requireRegisteredCustomer(customerId);
     const address = await this.usersService.updateAddress(customerId, id, {
       ...input,
       amphoe: input.amphoe ?? input.city,
@@ -297,7 +303,7 @@ export class CustomersResolver {
     @CurrentUser('email') adminEmail?: string,
     @Context() context?: GraphqlContext,
   ): Promise<boolean> {
-    await this.customersService.findByIdForAdmin(customerId);
+    await this.customersService.requireRegisteredCustomer(customerId);
     await this.usersService.deleteAddress(customerId, id);
 
     await this.auditLogsService.log({
@@ -324,7 +330,7 @@ export class CustomersResolver {
     @CurrentUser('email') adminEmail?: string,
     @Context() context?: GraphqlContext,
   ): Promise<SavedAddressType> {
-    await this.customersService.findByIdForAdmin(customerId);
+    await this.customersService.requireRegisteredCustomer(customerId);
     const address = await this.usersService.setDefaultAddress(customerId, id);
 
     await this.auditLogsService.log({
