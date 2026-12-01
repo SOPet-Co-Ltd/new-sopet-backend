@@ -92,4 +92,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     if (!this.isAvailable()) return;
     await this.getClient().del(key);
   }
+
+  /** Remaining TTL in seconds, or null when Redis is unavailable or the key has no expiry. */
+  async ttl(key: string): Promise<number | null> {
+    if (!this.isAvailable()) return null;
+    const seconds = await this.getClient().ttl(key);
+    if (seconds < 0) return null;
+    return seconds;
+  }
 }

@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { createHmac } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
@@ -138,8 +138,15 @@ describe('AuthService', () => {
 
   it('rate limits sendOtp after 3 attempts', async () => {
     otpRepo.count.mockResolvedValue(3);
+    const oldestCreatedAt = new Date(Date.now() - 2 * 60 * 1000);
+    otpRepo.findOne.mockResolvedValue({ createdAt: oldestCreatedAt });
 
-    await expect(service.sendOtp({ phone: '+66812345678' })).rejects.toThrow(BadRequestException);
+    await expect(service.sendOtp({ phone: '+66812345678' })).rejects.toMatchObject({
+      response: {
+        code: 'TOO_MANY_ATTEMPTS',
+        details: { retryAfterSeconds: expect.any(Number) },
+      },
+    });
     expect(smsService.sendOtp).not.toHaveBeenCalled();
   });
 
