@@ -62,6 +62,7 @@ describe('AuthRateLimitGuard', () => {
     get: jest.fn(),
     set: jest.fn(),
     incr: jest.fn(),
+    ttl: jest.fn(),
   };
   const configService = {
     get: jest.fn((key: string) => {
@@ -99,7 +100,10 @@ describe('AuthRateLimitGuard', () => {
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(HttpException);
     await expect(guard.canActivate(context)).rejects.toMatchObject({
       status: HttpStatus.TOO_MANY_REQUESTS,
-      response: { code: 'RATE_LIMIT_EXCEEDED' },
+      response: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        details: { retryAfterSeconds: expect.any(Number) },
+      },
     });
     expect(redisService.incr).not.toHaveBeenCalled();
   });
@@ -118,11 +122,15 @@ describe('AuthRateLimitGuard', () => {
   it('rejects when the Redis limit is exceeded', async () => {
     redisService.isAvailable.mockReturnValue(true);
     redisService.incr.mockResolvedValue(3);
+    redisService.ttl.mockResolvedValue(42);
 
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(HttpException);
     await expect(guard.canActivate(context)).rejects.toMatchObject({
       status: HttpStatus.TOO_MANY_REQUESTS,
-      response: { code: 'RATE_LIMIT_EXCEEDED' },
+      response: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        details: { retryAfterSeconds: 42 },
+      },
     });
   });
 
@@ -163,7 +171,10 @@ describe('AuthRateLimitGuard', () => {
 
     await expect(guard.canActivate(context)).rejects.toMatchObject({
       status: HttpStatus.TOO_MANY_REQUESTS,
-      response: { code: 'RATE_LIMIT_EXCEEDED' },
+      response: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        details: { retryAfterSeconds: 60 },
+      },
     });
   });
 });
