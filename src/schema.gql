@@ -2557,6 +2557,7 @@ type VendorCustomerDetailType {
   fullName: String
   id: String!
   insights: VendorCustomerStoreInsightsType!
+  isGuest: Boolean!
   isVerified: Boolean!
   lastLoginAt: DateTime
   phone: String!
