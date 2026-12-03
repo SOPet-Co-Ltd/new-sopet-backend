@@ -545,6 +545,13 @@ export class OrderType {
   @Field(() => Float)
   discountAmount!: number;
 
+  /**
+   * Store-scoped discount for vendor detail on multi-store orders (own store coupons +
+   * prorated platform). Null when not a vendor-scoped query or usages were not loaded.
+   */
+  @Field(() => Float, { nullable: true })
+  viewerStoreDiscountAmount?: number | null;
+
   @Field(() => Float)
   total!: number;
 

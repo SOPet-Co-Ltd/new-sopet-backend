@@ -1,4 +1,5 @@
 import { FulfillmentStatus } from '../../database/entities/order-item.entity';
+import { PromotionScope } from '../../database/entities/promotion.entity';
 import {
   mapOrder,
   mapOrderItem,
@@ -163,6 +164,63 @@ describe('order.mapper', () => {
       expect(ownShipping?.optionName).toBe('Standard');
       expect(foreignShipping?.optionName).toBe('');
       expect(foreignShipping?.shippingFee).toBe(0);
+    });
+
+    it('mapOrder sets viewerStoreDiscountAmount when viewer store and promotionUsages are loaded', () => {
+      const order = {
+        id: 'ord-1',
+        orderNumber: 'SP-1',
+        status: 'paid',
+        subtotal: 600,
+        shippingFee: 50,
+        discountAmount: 450,
+        total: 200,
+        paymentMethod: 'truemoney',
+        guestPhone: null,
+        guestName: null,
+        guestEmail: null,
+        createdAt: new Date('2024-01-01T00:00:00.000Z'),
+        items: [
+          {
+            ...baseItem,
+            id: 'item-1',
+            storeId: 'qa-limit',
+            subtotal: 300,
+            productVariant: undefined,
+          },
+          {
+            ...baseItem,
+            id: 'item-2',
+            storeId: 'xhappy',
+            subtotal: 300,
+            productVariant: undefined,
+          },
+        ],
+        storeShippings: [],
+        shippingAddress: null,
+        promotionUsages: [
+          {
+            discountAmount: 300,
+            promotion: { storeId: 'qa-limit', scope: PromotionScope.STORE },
+          },
+          {
+            discountAmount: 100,
+            promotion: { storeId: 'xhappy', scope: PromotionScope.STORE },
+          },
+          {
+            discountAmount: 50,
+            promotion: { storeId: null, scope: PromotionScope.PLATFORM },
+          },
+        ],
+      } as never;
+
+      const qaView = mapOrder(order, 'qa-limit');
+      const xhappyView = mapOrder(order, 'xhappy');
+      const adminView = mapOrder(order);
+
+      expect(qaView.viewerStoreDiscountAmount).toBe(325);
+      expect(xhappyView.viewerStoreDiscountAmount).toBe(125);
+      expect(adminView.viewerStoreDiscountAmount).toBeNull();
     });
   });
 });
