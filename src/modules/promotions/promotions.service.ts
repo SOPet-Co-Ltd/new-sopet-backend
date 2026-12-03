@@ -401,11 +401,15 @@ export class PromotionsService {
         message: 'Promotion not valid for this store',
       });
     }
-    if (promotion.minPurchaseAmount && subtotal < Number(promotion.minPurchaseAmount)) {
-      throw new BadRequestException({
-        code: 'PROMOTION_MIN_PURCHASE',
-        message: `Minimum purchase ฿${promotion.minPurchaseAmount}`,
-      });
+    const minPurchase = Number(promotion.minPurchaseAmount);
+    if (Number.isFinite(minPurchase) && minPurchase > 0) {
+      const merchandise = Number(subtotal);
+      if (!Number.isFinite(merchandise) || merchandise < minPurchase) {
+        throw new BadRequestException({
+          code: 'PROMOTION_MIN_PURCHASE',
+          message: `Minimum purchase ฿${minPurchase}`,
+        });
+      }
     }
 
     const loggedInReason = this.evaluateLoggedInOnlyGate(promotion, customer);

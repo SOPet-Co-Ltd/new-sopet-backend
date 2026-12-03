@@ -293,6 +293,20 @@ describe('PromotionsService', () => {
     });
   });
 
+  it('rejects free shipping when merchandise is under 2000 even if the fee would be discounted', async () => {
+    promotionRepository.findOne.mockResolvedValue({
+      ...mockPromotion,
+      code: 'FREESHIP',
+      type: PromotionType.FREE_SHIPPING,
+      discountValue: 0,
+      minPurchaseAmount: '2000.00',
+    });
+
+    await expect(
+      validateCodeExtended(service, 'FREESHIP', 1647, undefined, undefined, { shippingFee: 35 }),
+    ).rejects.toMatchObject({ response: { code: 'PROMOTION_MIN_PURCHASE' } });
+  });
+
   it('rejects promotion when total usage limit is reached', async () => {
     promotionRepository.findOne.mockResolvedValue({
       ...mockPromotion,

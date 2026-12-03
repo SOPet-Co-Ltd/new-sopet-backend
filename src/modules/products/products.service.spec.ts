@@ -82,9 +82,11 @@ describe('ProductsService', () => {
       findOneOrFail: jest.fn(),
       find: jest.fn().mockResolvedValue([]),
       create: jest.fn((data: Record<string, unknown>) => data),
-      save: jest.fn((data: Record<string, unknown>) =>
-        Promise.resolve({ ...data, id: (data.id as string | undefined) ?? 'prod-1' }),
-      ),
+      save: jest.fn((data: Record<string, unknown>) => {
+        const saved = { ...data, id: (data.id as string | undefined) ?? 'prod-1' };
+        productRepository.findOne.mockResolvedValue(saved);
+        return Promise.resolve(saved);
+      }),
       createQueryBuilder: jest.fn(),
       softDelete: jest.fn(),
     };
@@ -231,13 +233,33 @@ describe('ProductsService', () => {
 
   it('updates own product', async () => {
     productRepository.findOne.mockResolvedValue({ ...product });
-    productRepository.save.mockImplementation((p: Record<string, unknown>) => p);
 
     const result = await service.update('prod-1', 'user-1', {
       name: 'Premium Dog Food',
     });
 
     expect(result.name).toBe('Premium Dog Food');
+  });
+
+  it('syncs categoryRelation when categoryId changes on a loaded product', async () => {
+    const oldCategory = { id: 'cat-old', name: 'Old Category' };
+    const newCategory = { id: 'cat-new', name: 'New Category' };
+    productRepository.findOne.mockResolvedValue({
+      ...product,
+      categoryId: 'cat-old',
+      categoryRelation: oldCategory,
+    });
+    taxonomyService.getApprovedCategory.mockResolvedValue(newCategory);
+
+    await service.update('prod-1', 'user-1', { categoryId: 'cat-new' });
+
+    expect(productRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        categoryId: 'cat-new',
+        categoryRelation: newCategory,
+        category: 'New Category',
+      }),
+    );
   });
 
   it('preserves status when update omits status (undefined)', async () => {
