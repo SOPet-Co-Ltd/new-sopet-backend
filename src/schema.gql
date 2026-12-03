@@ -1213,6 +1213,7 @@ type OrderTrackingType {
 type OrderType {
   createdAt: DateTime!
   discountAmount: Float!
+  viewerStoreDiscountAmount: Float
   guestEmail: String
   guestName: String
   guestPayToken: String

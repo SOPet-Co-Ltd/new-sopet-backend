@@ -995,6 +995,8 @@ export class OrdersService {
       .leftJoinAndSelect('product.images', 'productImages')
       .leftJoinAndSelect('order.shippingAddress', 'shippingAddress')
       .leftJoinAndSelect('order.storeShippings', 'storeShippings')
+      .leftJoinAndSelect('order.promotionUsages', 'promotionUsages')
+      .leftJoinAndSelect('promotionUsages.promotion', 'promotion')
       .where('order.id = :orderId', { orderId })
       .andWhere(
         `EXISTS (

@@ -2,6 +2,7 @@ import { OrderTrackingItemType, OrderTrackingType, OrderType } from '../../graph
 import { Order } from '../../database/entities/order.entity';
 import { OrderItem } from '../../database/entities/order-item.entity';
 import { ProductImage } from '../../database/entities/product-image.entity';
+import { computeViewerStoreDiscountAmount } from './vendor-store-discount.util';
 
 export function resolveOrderItemImageUrl(item: OrderItem): string | null {
   const variant = item.productVariant;
@@ -129,6 +130,19 @@ export function mapOrderTracking(order: Order): OrderTrackingType {
  * stores" context and proration. See `mapOrderItem` for per-item redaction rules.
  */
 export function mapOrder(order: Order, viewerStoreId?: string): OrderType {
+  const promotionUsagesLoaded = order.promotionUsages !== undefined;
+  const viewerStoreDiscountAmount =
+    viewerStoreId && promotionUsagesLoaded
+      ? computeViewerStoreDiscountAmount({
+          orderSubtotal: Number(order.subtotal),
+          orderDiscountAmount: Number(order.discountAmount),
+          storeId: viewerStoreId,
+          items: order.items,
+          promotionUsages: order.promotionUsages,
+          promotionUsagesLoaded: true,
+        })
+      : null;
+
   return {
     id: order.id,
     orderNumber: order.orderNumber,
@@ -136,6 +150,7 @@ export function mapOrder(order: Order, viewerStoreId?: string): OrderType {
     subtotal: Number(order.subtotal),
     shippingFee: Number(order.shippingFee),
     discountAmount: Number(order.discountAmount),
+    viewerStoreDiscountAmount,
     total: Number(order.total),
     paymentMethod: order.paymentMethod,
     guestPhone: order.guestPhone ?? null,
