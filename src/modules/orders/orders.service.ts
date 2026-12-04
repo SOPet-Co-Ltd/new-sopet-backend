@@ -442,7 +442,9 @@ export class OrdersService {
         customerId
           ? { customerId }
           : normalizedGuestPhone
-            ? { guestPhone: normalizedGuestPhone }
+            ? linkedCustomerId
+              ? { customerId: linkedCustomerId, guestPhone: normalizedGuestPhone }
+              : { guestPhone: normalizedGuestPhone }
             : undefined,
         { mode: 'apply', lines: promotionLines, shippingFee, storeShippingFees },
       );

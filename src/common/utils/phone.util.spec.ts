@@ -34,7 +34,11 @@ describe('guestPhoneLookupValues', () => {
     );
   });
 
-  it('does not include raw non-local input when different from normalized local', () => {
-    expect(guestPhoneLookupValues('+66812345678')).toEqual(['0812345678', '+66812345678']);
+  it('includes local, legacy +66, and dashed display rows', () => {
+    expect(guestPhoneLookupValues('+66812345678')).toEqual([
+      '0812345678',
+      '+66812345678',
+      '081-234-5678',
+    ]);
   });
 });

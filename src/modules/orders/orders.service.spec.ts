@@ -535,6 +535,53 @@ describe('OrdersService', () => {
     });
   });
 
+  it('checks coupon usage against the member linked from the guest phone', async () => {
+    const saleVariant = {
+      ...variant,
+      priceAdjustment: 0,
+      product: { ...variant.product, basePrice: 100 },
+    };
+    variantRepository.findOne.mockResolvedValue(saleVariant);
+    mockManager.findOne.mockResolvedValue(saleVariant);
+    customerRepository.findActiveByPhone.mockResolvedValue({ id: 'cust-linked' });
+    promotionsService.applyStackedPromotions.mockResolvedValue({
+      discountAmount: 0,
+      promotions: [],
+      discountsByPromotionId: {},
+      freeUnits: 0,
+    });
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-linked',
+      orderNumber: 'ORD-LINKED',
+      status: OrderStatus.PENDING_PAYMENT,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+
+    await service.create(
+      {
+        items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+        paymentMethod: 'promptpay',
+        guestPhone: '093-293-7667',
+        guestName: 'Guest',
+        shippingAddress,
+        platformPromotionCode: 'ONCE',
+      },
+      undefined,
+    );
+
+    expect(promotionsService.applyStackedPromotions).toHaveBeenCalledWith(
+      100,
+      expect.any(Map),
+      'ONCE',
+      [],
+      { customerId: 'cust-linked', guestPhone: '0932937667' },
+      expect.objectContaining({ mode: 'apply' }),
+    );
+  });
+
   const orderCreatePayload = (): Record<string, unknown> => {
     const call = mockManager.create.mock.calls.find(([entity]) => entity === Order);
     if (!call) {

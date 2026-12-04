@@ -102,6 +102,7 @@ describe('PromotionsService', () => {
   };
   let usageQueryBuilder: {
     innerJoin: jest.Mock;
+    leftJoin: jest.Mock;
     where: jest.Mock;
     andWhere: jest.Mock;
     getCount: jest.Mock;
@@ -118,6 +119,7 @@ describe('PromotionsService', () => {
   beforeEach(() => {
     usageQueryBuilder = {
       innerJoin: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       getCount: jest.fn().mockResolvedValue(0),
@@ -365,8 +367,42 @@ describe('PromotionsService', () => {
     );
 
     expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
-      'order.guest_phone IN (:...guestPhones)',
-      { guestPhones: ['0812345678', '+66812345678'] },
+      expect.stringContaining('placedOrder.guest_phone IN (:...guestPhones)'),
+      expect.objectContaining({
+        guestPhones: expect.arrayContaining(['0812345678', '+66812345678', '081-234-5678']),
+      }),
+    );
+    expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('usageCustomer.phone IN (:...guestPhones)'),
+      expect.anything(),
+    );
+    expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('usageShipping.phone IN (:...guestPhones)'),
+      expect.anything(),
+    );
+  });
+
+  it('counts member orders and guest-phone orders together', async () => {
+    promotionRepository.findOne.mockResolvedValue({
+      ...mockPromotion,
+      usagePerCustomer: 1,
+    });
+    usageQueryBuilder.getCount.mockResolvedValue(1);
+
+    await service.validateCode(
+      'WELCOME10',
+      100,
+      undefined,
+      { customerId: 'cust-1', guestPhone: '0812345678' },
+      { mode: 'preview' },
+    );
+
+    expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('placedOrder.customer_id = :customerId'),
+      expect.objectContaining({
+        customerId: 'cust-1',
+        guestPhones: expect.arrayContaining(['0812345678']),
+      }),
     );
   });
 
