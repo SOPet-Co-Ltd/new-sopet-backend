@@ -347,6 +347,29 @@ describe('PromotionsService', () => {
     });
   });
 
+  it('guest phone usage limit matches local and legacy +66 order rows', async () => {
+    promotionRepository.findOne.mockResolvedValue({
+      ...mockPromotion,
+      usagePerCustomer: 1,
+    });
+    usageQueryBuilder.getCount.mockResolvedValue(1);
+
+    await service.validateCode(
+      'WELCOME10',
+      100,
+      undefined,
+      { guestPhone: '+66812345678' },
+      {
+        mode: 'preview',
+      },
+    );
+
+    expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
+      'order.guest_phone IN (:...guestPhones)',
+      { guestPhones: ['0812345678', '+66812345678'] },
+    );
+  });
+
   it('allows unlimited per-customer usage when usagePerCustomer is 0', async () => {
     promotionRepository.findOne.mockResolvedValue({
       ...mockPromotion,

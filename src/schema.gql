@@ -1213,7 +1213,6 @@ type OrderTrackingType {
 type OrderType {
   createdAt: DateTime!
   discountAmount: Float!
-  viewerStoreDiscountAmount: Float
   guestEmail: String
   guestName: String
   guestPayToken: String
@@ -1228,6 +1227,7 @@ type OrderType {
   storeShippings: [OrderStoreShippingType!]!
   subtotal: Float!
   total: Float!
+  viewerStoreDiscountAmount: Float
 }
 
 type PaginationMeta {
@@ -2500,6 +2500,7 @@ type UserProfile {
 
 input ValidatePromotionInput {
   code: String!
+  guestPhone: String
   lines: [ValidatePromotionLineInput!]
   shippingFee: Float
   storeId: String
