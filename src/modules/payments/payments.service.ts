@@ -78,7 +78,7 @@ type SaveCardPayload = {
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
 
-  /** In-memory throttle for reconcile-on-read Beam GET charge (storefront polls ~2s). */
+  /** In-memory throttle for reconcile-on-read Beam GET charge (storefront polls ~5s). */
   private static readonly RECONCILE_MIN_INTERVAL_MS = 5_000;
   private readonly lastBeamReconcileAtByPaymentId = new Map<string, number>();
 
