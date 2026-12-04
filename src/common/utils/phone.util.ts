@@ -45,9 +45,10 @@ export function guestPhoneLookupValues(value: string): string[] {
   const local = normalizeThaiPhoneToLocal(trimmed);
   const variants = new Set<string>([local].filter(Boolean));
 
-  // Match legacy rows stored as E.164 before local-only normalization.
+  // Match legacy rows stored as E.164 or display dashes before local-only normalization.
   if (local.startsWith('0') && local.length === 10) {
     variants.add(`+66${local.slice(1)}`);
+    variants.add(`${local.slice(0, 3)}-${local.slice(3, 6)}-${local.slice(6)}`);
   }
 
   return [...variants];
