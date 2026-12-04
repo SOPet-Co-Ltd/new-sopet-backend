@@ -25,6 +25,7 @@ import {
   MAX_VALIDATE_PROMOTIONS_TARGETS,
   UpdatePromotionInput,
 } from './promotions.inputs';
+import { guestPhoneLookupValues, normalizeThaiPhoneToLocal } from '../../common/utils/phone.util';
 
 export type PromotionCustomerIdentity = {
   customerId?: string;
@@ -1020,7 +1021,11 @@ export class PromotionsService {
     if (customerId) {
       qb.andWhere('order.customer_id = :customerId', { customerId });
     } else if (guestPhone) {
-      qb.andWhere('order.guest_phone = :guestPhone', { guestPhone });
+      const lookupValues = guestPhoneLookupValues(normalizeThaiPhoneToLocal(guestPhone));
+      if (lookupValues.length === 0) {
+        return null;
+      }
+      qb.andWhere('order.guest_phone IN (:...guestPhones)', { guestPhones: lookupValues });
     }
 
     const customerUsageCount = await qb.getCount();

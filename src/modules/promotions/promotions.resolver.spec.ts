@@ -116,6 +116,50 @@ describe('PromotionsResolver.validatePromotion', () => {
       resolver.validatePromotion({ code: 'NOPE', subtotal: 100 }, undefined),
     ).rejects.toMatchObject({ response: { code: 'INVALID_PROMOTION' } });
   });
+
+  it('forwards guestPhone for guest preview usage-limit checks', async () => {
+    promotionsService.validateCode.mockResolvedValue({
+      promotion: { code: 'ONCE10', name: 'Once' },
+      discountAmount: 0,
+      freeUnits: 0,
+      ineligibilityReason: 'PROMOTION_CUSTOMER_LIMIT',
+    });
+
+    await resolver.validatePromotion(
+      { code: 'ONCE10', subtotal: 500, guestPhone: '+66812345678' },
+      undefined,
+    );
+
+    expect(promotionsService.validateCode).toHaveBeenCalledWith(
+      'ONCE10',
+      500,
+      undefined,
+      { guestPhone: '0812345678' },
+      { mode: 'preview', lines: undefined, shippingFee: undefined },
+    );
+  });
+
+  it('ignores guestPhone when JWT customerId is present', async () => {
+    promotionsService.validateCode.mockResolvedValue({
+      promotion: { code: 'MEM10', name: 'Member' },
+      discountAmount: 50,
+      freeUnits: 0,
+      ineligibilityReason: null,
+    });
+
+    await resolver.validatePromotion(
+      { code: 'MEM10', subtotal: 500, guestPhone: '0812345678' },
+      'cust-jwt-1',
+    );
+
+    expect(promotionsService.validateCode).toHaveBeenCalledWith(
+      'MEM10',
+      500,
+      undefined,
+      { customerId: 'cust-jwt-1' },
+      { mode: 'preview', lines: undefined, shippingFee: undefined },
+    );
+  });
 });
 
 describe('PromotionsResolver.validatePromotions (Decision 6)', () => {
