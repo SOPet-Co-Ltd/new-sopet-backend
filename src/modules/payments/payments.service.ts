@@ -889,6 +889,12 @@ export class PaymentsService {
             message: 'Order total is invalid',
           });
         }
+        if (Math.round(orderAmount * 100) === 0) {
+          throw new BadRequestException({
+            code: 'ZERO_AMOUNT_NOT_CHARGEABLE',
+            message: 'Order total is zero and cannot be charged via online payment',
+          });
+        }
 
         const previousPaymentMethod = lockedOrder.paymentMethod;
         const orderPaymentMethod = this.toOrderPaymentMethod(paymentMethod);

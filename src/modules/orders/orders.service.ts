@@ -28,7 +28,10 @@ import { CustomerRepository } from '../../database/repositories/customer.reposit
 import { InventoryService } from '../inventory/inventory.service';
 import { CartService } from '../cart/cart.service';
 import { Store, StoreStatus } from '../../database/entities/store.entity';
-import { normalizeCheckoutPaymentMethod } from '../../common/utils/checkout-payment.util';
+import {
+  isNonOmiseCheckoutPaymentMethod,
+  normalizeCheckoutPaymentMethod,
+} from '../../common/utils/checkout-payment.util';
 import { normalizeThaiPhoneToLocal } from '../../common/utils/phone.util';
 import { issueGuestPayToken } from '../../common/utils/guest-pay-token.util';
 import { PaginatedResponse } from '../../common/interfaces';
@@ -449,6 +452,14 @@ export class OrdersService {
     }
 
     const total = subtotal + shippingFee - discountAmount;
+
+    const payableSatang = Math.round(total * 100);
+    if (payableSatang === 0 && !isNonOmiseCheckoutPaymentMethod(normalizedPaymentMethod)) {
+      throw new BadRequestException({
+        code: 'ZERO_AMOUNT_NOT_CHARGEABLE',
+        message: 'Order total is zero and cannot be charged via online payment',
+      });
+    }
 
     // Guest checkout (no JWT): issue pay token once. Authenticated create skips this.
     const guestPayTokenIssue = !customerId && normalizedGuestPhone ? issueGuestPayToken() : null;

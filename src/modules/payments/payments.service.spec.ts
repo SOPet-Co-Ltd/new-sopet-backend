@@ -627,6 +627,27 @@ describe('PaymentsService createCharge return_uri', () => {
     orderRepository.save.mockResolvedValue(undefined);
   });
 
+  it('rejects Beam createCharge when order.total is zero (iss-0091)', async () => {
+    service = await compileService(STOREFRONT_ORIGIN);
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-1',
+      customerId: 'cust-1',
+      status: OrderStatus.PENDING_PAYMENT,
+      total: 0,
+    });
+
+    await expect(
+      service.createCharge({
+        orderId: 'ord-1',
+        amount: 0,
+        currency: 'THB',
+        paymentMethod: 'truemoney',
+        customerId: 'cust-1',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'ZERO_AMOUNT_NOT_CHARGEABLE' } });
+    expect(beamServiceMock.createCharge).not.toHaveBeenCalled();
+  });
+
   it('binds Beam charge amount to order.total ignoring client underpay', async () => {
     service = await compileService(STOREFRONT_ORIGIN);
 
