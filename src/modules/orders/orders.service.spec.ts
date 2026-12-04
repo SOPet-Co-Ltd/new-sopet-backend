@@ -215,6 +215,70 @@ describe('OrdersService', () => {
     ).rejects.toMatchObject({ response: { code: 'GUEST_PHONE_REQUIRED' } });
   });
 
+  it.each(['promptpay', 'truemoney', 'credit_card'] as const)(
+    'rejects zero payable total for online payment method %s (iss-0091)',
+    async (paymentMethod) => {
+      variantRepository.findOne.mockResolvedValue(variant);
+      promotionsService.applyStackedPromotions.mockResolvedValue({
+        discountAmount: 100,
+        promotions: [{ id: 'promo-1', type: 'fixed', discountValue: 100 }],
+        discountsByPromotionId: { 'promo-1': 100 },
+        freeUnits: 0,
+      });
+      dataSource.transaction.mockClear();
+
+      await expect(
+        service.create(
+          {
+            items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+            paymentMethod,
+            guestPhone: '+66812345678',
+            guestName: 'Guest',
+            shippingAddress,
+            storePromotionCodes: ['QASHAWN999'],
+          },
+          'cust-1',
+        ),
+      ).rejects.toMatchObject({ response: { code: 'ZERO_AMOUNT_NOT_CHARGEABLE' } });
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it('allows zero total createOrder for COD (non-Beam checkout)', async () => {
+    variantRepository.findOne.mockResolvedValue(variant);
+    promotionsService.applyStackedPromotions.mockResolvedValue({
+      discountAmount: 100,
+      promotions: [{ id: 'promo-1', type: 'fixed', discountValue: 100 }],
+      discountsByPromotionId: { 'promo-1': 100 },
+      freeUnits: 0,
+    });
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-zero-cod',
+      orderNumber: 'ORD-ZERO',
+      status: OrderStatus.PENDING_PAYMENT,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+    dataSource.transaction.mockClear();
+
+    await service.create(
+      {
+        items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+        paymentMethod: 'cod',
+        guestPhone: '+66812345678',
+        guestName: 'Guest',
+        shippingAddress,
+        storePromotionCodes: ['QASHAWN999'],
+      },
+      'cust-1',
+    );
+
+    expect(dataSource.transaction).toHaveBeenCalled();
+  });
+
   it('requires shipping address', async () => {
     await expect(
       service.create(
