@@ -1042,6 +1042,52 @@ describe('PayoutsService', () => {
       expect(andWhereHaystack).toMatch(/heldFulfillment/);
     });
 
+    it('nets slice product by store promo subquery (cmx6i0dzx B2G1 paid shipping)', async () => {
+      configService.get.mockImplementation((key: string) => {
+        if (key === 'payout.minPayoutAmount') return 500;
+        if (key === 'commission.defaultRatePercent') return 7;
+        if (key === 'commission.goLiveAt') return GO_LIVE_AT;
+        return undefined;
+      });
+      const { shippingQb } = mockCutoffQueries({
+        preTotal: '0',
+        postTotal: '400',
+        promoPost: '100',
+        shipping: '0',
+      });
+      shippingQb.getRawMany.mockResolvedValue([
+        { product: '100', storeDiscount: '0', shipping: '50' },
+        { product: '300', storeDiscount: '100', shipping: '50' },
+      ]);
+
+      const summary = await service.getPayoutSummary('store-1');
+
+      expectFoursIdentity(summary, {
+        productSold: 300,
+        shippingFees: 100,
+        commissionAmount: 21,
+        commissionRate: 7,
+        availableBalance: 379,
+      });
+
+      const addSelectHaystack = [
+        ...shippingQb.select.mock.calls,
+        ...shippingQb.addSelect.mock.calls,
+      ]
+        .map((call) => (typeof call[0] === 'function' ? 'subquery' : JSON.stringify(call)))
+        .join(' ');
+      expect(addSelectHaystack).toContain('subquery');
+      expect(shippingQb.setParameter).toHaveBeenCalledWith(
+        'sliceStorePromoScope',
+        expect.anything(),
+      );
+      const joinHaystack = shippingQb.innerJoin.mock.calls
+        .concat(shippingQb.leftJoin?.mock?.calls ?? [])
+        .map((call) => JSON.stringify(call))
+        .join(' ');
+      expect(joinHaystack).not.toMatch(/promotion_usages|PromotionUsage/i);
+    });
+
     it('requires a non-held eligible line before summing store shipping', async () => {
       configService.get.mockImplementation((key: string) => {
         if (key === 'payout.minPayoutAmount') return 500;
@@ -1274,6 +1320,7 @@ describe('PayoutsService', () => {
       paymentMethod: PaymentMethod;
       product: number;
       shipping: number;
+      storeDiscount?: number;
       promoDiscount?: number;
       fulfillmentStatus?: FulfillmentStatus;
       source?: string;
@@ -1363,6 +1410,7 @@ describe('PayoutsService', () => {
           const eligible = fixtures.filter((f) => isEligible(f, state, false));
           return eligible.map((f) => ({
             product: String(f.product),
+            storeDiscount: String(f.storeDiscount ?? 0),
             shipping: String(f.shipping),
           }));
         });
