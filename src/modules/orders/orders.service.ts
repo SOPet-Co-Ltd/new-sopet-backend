@@ -29,6 +29,7 @@ import { InventoryService } from '../inventory/inventory.service';
 import { CartService } from '../cart/cart.service';
 import { Store, StoreStatus } from '../../database/entities/store.entity';
 import {
+  isBeamPaymentMethod,
   isNonOmiseCheckoutPaymentMethod,
   normalizeCheckoutPaymentMethod,
 } from '../../common/utils/checkout-payment.util';
@@ -1372,6 +1373,17 @@ export class OrdersService {
       throw new BadRequestException({
         code: 'USE_CONFIRM_BANK_TRANSFER',
         message: 'Use confirmBankTransferPaid to approve bank transfer payments',
+      });
+    }
+
+    if (
+      status === OrderStatus.PAID &&
+      previousStatus !== OrderStatus.PAID &&
+      isBeamPaymentMethod(order.paymentMethod)
+    ) {
+      throw new BadRequestException({
+        code: 'BEAM_PAYMENT_NOT_MANUAL',
+        message: 'Beam payments are confirmed only by the Beam payment callback',
       });
     }
 

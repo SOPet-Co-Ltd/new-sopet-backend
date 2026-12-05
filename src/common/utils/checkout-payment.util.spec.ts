@@ -1,4 +1,5 @@
 import {
+  isBeamPaymentMethod,
   isOmiseWalletPaymentMethod,
   normalizeCheckoutPaymentMethod,
   resolveOmiseWalletSource,
@@ -16,6 +17,22 @@ describe('normalizeCheckoutPaymentMethod', () => {
     expect(normalizeCheckoutPaymentMethod('bank_transfer')).toBe('bank_transfer');
     expect(normalizeCheckoutPaymentMethod('truemoney')).toBe('truemoney');
     expect(normalizeCheckoutPaymentMethod('shopeepay')).toBe('shopeepay');
+  });
+});
+
+describe('isBeamPaymentMethod', () => {
+  it('is true for PromptPay, card, TrueMoney, and ShopeePay', () => {
+    expect(isBeamPaymentMethod('promptpay')).toBe(true);
+    expect(isBeamPaymentMethod('credit_card')).toBe(true);
+    expect(isBeamPaymentMethod('truemoney')).toBe(true);
+    expect(isBeamPaymentMethod('shopeepay')).toBe(true);
+  });
+
+  it('is false for manual rails', () => {
+    expect(isBeamPaymentMethod('cod')).toBe(false);
+    expect(isBeamPaymentMethod('bank_transfer')).toBe(false);
+    expect(isBeamPaymentMethod(null)).toBe(false);
+    expect(isBeamPaymentMethod(undefined)).toBe(false);
   });
 });
 
