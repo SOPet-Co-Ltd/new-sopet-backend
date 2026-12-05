@@ -454,6 +454,108 @@ describe('OrdersService', () => {
     ).rejects.toMatchObject({ response: { code: 'PRICE_CHANGED' } });
   });
 
+  it.each([
+    ['lowered', -20, 80],
+    ['raised', 50, 150],
+  ] as const)(
+    'saves the %s catalog price when the client still sends the old price (iss-0080)',
+    async (_direction, priceAdjustment, expectedUnit) => {
+      const pricedVariant = {
+        ...variant,
+        priceAdjustment,
+        product: { ...variant.product, basePrice: 100 },
+      };
+      variantRepository.findOne.mockResolvedValue(pricedVariant);
+      mockManager.findOne.mockResolvedValue(pricedVariant);
+      orderRepository.findOne.mockResolvedValue({
+        id: 'ord-repriced',
+        orderNumber: 'ORD-REPRICE',
+        status: OrderStatus.PENDING_PAYMENT,
+        items: [],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      });
+
+      await service.create(
+        {
+          items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+          paymentMethod: 'promptpay',
+          guestPhone: '+66812345678',
+          guestName: 'Guest',
+          shippingAddress,
+        },
+        undefined,
+      );
+
+      expect(mockManager.create).toHaveBeenCalledWith(
+        Order,
+        expect.objectContaining({ subtotal: expectedUnit, total: expectedUnit }),
+      );
+      const orderItemCall = mockManager.create.mock.calls.find(([entity]) => entity === OrderItem);
+      expect(orderItemCall?.[1]).toMatchObject({
+        unitPrice: expectedUnit,
+        subtotal: expectedUnit,
+      });
+    },
+  );
+
+  it('does not create a payable-as-free order when the current variant price is 0 (iss-0080)', async () => {
+    variantRepository.findOne.mockResolvedValue({
+      ...variant,
+      priceAdjustment: 0,
+      product: { ...variant.product, basePrice: 0 },
+    });
+    dataSource.transaction.mockClear();
+
+    await expect(
+      service.create(
+        {
+          items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 250 }],
+          paymentMethod: 'promptpay',
+          guestPhone: '+66812345678',
+          guestName: 'Guest',
+          shippingAddress,
+        },
+        undefined,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'ZERO_AMOUNT_NOT_CHARGEABLE' } });
+
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('does not honor a client price of 0 when the catalog price is still payable (iss-0080)', async () => {
+    variantRepository.findOne.mockResolvedValue(variant);
+    mockManager.findOne.mockResolvedValue(variant);
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-client-zero',
+      orderNumber: 'ORD-CLIENT-ZERO',
+      status: OrderStatus.PENDING_PAYMENT,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+
+    await service.create(
+      {
+        items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 0 }],
+        paymentMethod: 'promptpay',
+        guestPhone: '+66812345678',
+        guestName: 'Guest',
+        shippingAddress,
+      },
+      undefined,
+    );
+
+    const orderItemCall = mockManager.create.mock.calls.find(([entity]) => entity === OrderItem);
+    expect(orderItemCall?.[1]).toMatchObject({ unitPrice: 100, subtotal: 100 });
+    expect(mockManager.create).toHaveBeenCalledWith(
+      Order,
+      expect.objectContaining({ subtotal: 100, total: 100 }),
+    );
+  });
+
   it('overwrites client price with campaign sale unit and snapshots catalog (AC-004/013)', async () => {
     const saleVariant = {
       ...variant,
