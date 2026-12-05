@@ -1,5 +1,6 @@
 import { Product } from '../../database/entities/product.entity';
 import { ProductVariant } from '../../database/entities/product-variant.entity';
+import { isPositiveSellPrice } from './sell-price';
 
 export const PRODUCT_PUBLISH_CHECKLIST_KEYS = [
   'name',
@@ -48,8 +49,7 @@ export function getProductPublishChecklist(
   const basePrice = Number(product.basePrice ?? 0);
   const hasValidPrice =
     hasVariants &&
-    variants.every((variant) => effectiveVariantPrice(basePrice, variant) >= 0) &&
-    variants.some((variant) => effectiveVariantPrice(basePrice, variant) > 0);
+    variants.every((variant) => isPositiveSellPrice(effectiveVariantPrice(basePrice, variant)));
   const hasStock = variants.some((variant) => Number(variant.stockQuantity ?? 0) > 0);
   const hasShipping = storeContext.hasShipping;
 

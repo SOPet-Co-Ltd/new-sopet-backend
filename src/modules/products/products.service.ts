@@ -36,6 +36,7 @@ import {
   ProductPublishChecklist,
 } from './product-publish.validation';
 import { payablePriceSortExpression } from './payable-price-sort';
+import { assertPositiveSellPrice } from './sell-price';
 import { SearchService } from '../search/search.service';
 import { SearchEmbeddingQueueService } from '../search/embedding/search-embedding-queue.service';
 import { StorageService } from '../storage/storage.service';
@@ -395,6 +396,10 @@ export class ProductsService {
         code: 'VARIANT_ITEMS_REQUIRED',
         message: 'At least one variant item is required',
       });
+    }
+
+    for (const item of items) {
+      assertPositiveSellPrice(Number(item.price));
     }
 
     const skus = new Set<string>();
@@ -1332,6 +1337,11 @@ export class ProductsService {
 
     await this.assertStoreAccess(userId, product.storeId, 'update products', true, role);
 
+    // iss-0079 — a stored sell price of 0 is not a compare-at or a later campaign discount.
+    if (updateProductDto.basePrice !== undefined) {
+      assertPositiveSellPrice(Number(updateProductDto.basePrice));
+    }
+
     const { categoryId, tagIds, petTypeId, brandId, category, tags, ...rest } = updateProductDto;
     const taxonomy = await this.resolveTaxonomyFields({
       category,
@@ -1442,6 +1452,10 @@ export class ProductsService {
 
     await this.assertStoreAccess(userId, product.storeId, 'manage product variants', true, role);
 
+    const effectivePrice =
+      Number(product.basePrice ?? 0) + Number(createVariantDto.priceModifier ?? 0);
+    assertPositiveSellPrice(effectivePrice);
+
     // Check SKU uniqueness
     const existingVariant = await this.variantRepository.findOne({
       where: { sku: createVariantDto.sku },
@@ -1506,6 +1520,7 @@ export class ProductsService {
       variant.stockQuantity = stockQuantity;
     }
     if (priceModifier !== undefined) {
+      assertPositiveSellPrice(Number(variant.product.basePrice ?? 0) + Number(priceModifier));
       variant.priceAdjustment = priceModifier;
     }
     if (compareAtPrice !== undefined) {
@@ -1654,6 +1669,7 @@ export class ProductsService {
       variant.stockQuantity = input.stock;
     }
     if (input.price !== undefined) {
+      assertPositiveSellPrice(Number(input.price));
       const basePrice = Number(variant.product.basePrice ?? 0);
       variant.priceAdjustment = input.price - basePrice;
     }
@@ -1804,6 +1820,9 @@ export class ProductsService {
     let syncBasePrice = Number(product.basePrice ?? 0);
 
     if (useAbsolutePrices) {
+      for (const price of absolutePrices) {
+        assertPositiveSellPrice(price);
+      }
       syncBasePrice = Math.min(...absolutePrices);
       if (Number(product.basePrice) !== syncBasePrice) {
         product.basePrice = syncBasePrice;
@@ -1828,6 +1847,9 @@ export class ProductsService {
       const priceAdjustment = useAbsolutePrices
         ? Number(item.price) - syncBasePrice
         : (item.priceModifier ?? 0);
+      if (!useAbsolutePrices) {
+        assertPositiveSellPrice(syncBasePrice + priceAdjustment);
+      }
 
       let variant: ProductVariant | undefined = item.id
         ? allVariants.find((existing) => existing.id === item.id)
