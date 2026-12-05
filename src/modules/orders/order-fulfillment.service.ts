@@ -36,6 +36,7 @@ import {
   OrderAuditEventType,
 } from '../order-audit-logs/order-audit-log.constants';
 import { assertGuestPayTokenAccess } from '../../common/utils/guest-pay-token.util';
+import { isBeamPaymentMethod } from '../../common/utils/checkout-payment.util';
 import { assertOrderHasNoReviews } from './order-review-cancel.guard';
 
 @Injectable()
@@ -192,6 +193,13 @@ export class OrderFulfillmentService {
       throw new BadRequestException({
         code: 'INVALID_ORDER_STATUS',
         message: 'Only pending payment orders can be marked as paid',
+      });
+    }
+
+    if (isBeamPaymentMethod(order.paymentMethod)) {
+      throw new BadRequestException({
+        code: 'BEAM_PAYMENT_NOT_MANUAL',
+        message: 'Beam payments are confirmed only by the Beam payment callback',
       });
     }
 

@@ -925,6 +925,49 @@ describe('OrdersService', () => {
     expect(notificationsService.notifyOrderStatusChanged).toHaveBeenCalled();
   });
 
+  // iss-0093: admin must not set a Beam order to paid. The Beam webhook is the only confirmation.
+  it.each([
+    PaymentMethod.PROMPTPAY,
+    PaymentMethod.CREDIT_CARD,
+    PaymentMethod.TRUEMONEY,
+    PaymentMethod.SHOPEEPAY,
+  ])('rejects setting a pending %s order to paid', async (paymentMethod) => {
+    const order = {
+      id: 'ord-1',
+      status: OrderStatus.PENDING_PAYMENT,
+      paymentMethod,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    };
+    orderRepository.findOne.mockResolvedValue(order);
+
+    await expect(service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1')).rejects.toMatchObject({
+      response: { code: 'BEAM_PAYMENT_NOT_MANUAL' },
+    });
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+    expect(order.status).toBe(OrderStatus.PENDING_PAYMENT);
+  });
+
+  it('still lets admin mark a pending COD order paid', async () => {
+    const order = {
+      id: 'ord-1',
+      status: OrderStatus.PENDING_PAYMENT,
+      paymentMethod: PaymentMethod.COD,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    };
+    orderRepository.findOne.mockResolvedValue(order);
+
+    const updated = await service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1');
+
+    expect(updated.status).toBe(OrderStatus.PAID);
+    expect(dataSource.transaction).toHaveBeenCalled();
+  });
+
   it('updates order status and notifies', async () => {
     const order = {
       id: 'ord-1',
