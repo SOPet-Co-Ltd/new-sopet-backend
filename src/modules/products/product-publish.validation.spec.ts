@@ -55,6 +55,22 @@ describe('getProductPublishChecklist', () => {
     );
   });
 
+  // iss-0079 — a 0 baht variant is not a valid sell price, even if another SKU is priced.
+  it('does not treat a zero effective variant price as a complete price', () => {
+    const checklist = getProductPublishChecklist(
+      buildProduct({
+        variants: [
+          { id: 'var-free', sku: 'FREE', stockQuantity: 4, priceAdjustment: 0 },
+          { id: 'var-paid', sku: 'PAID', stockQuantity: 4, priceAdjustment: 100 },
+        ],
+        basePrice: 0,
+      }),
+    );
+
+    expect(checklist.canPublish).toBe(false);
+    expect(checklist.missingKeys).toContain('price');
+  });
+
   it('requires at least one variant with positive stock', () => {
     const checklist = getProductPublishChecklist(
       buildProduct({
