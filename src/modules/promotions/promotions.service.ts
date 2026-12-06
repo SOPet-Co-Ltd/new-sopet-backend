@@ -1025,7 +1025,11 @@ export class PromotionsService {
       .innerJoin('usage.order', 'placedOrder')
       .leftJoin('placedOrder.customer', 'usageCustomer')
       .leftJoin('placedOrder.shippingAddress', 'usageShipping')
-      .where('usage.promotion_id = :promotionId', { promotionId: promotion.id });
+      .where('usage.promotion_id = :promotionId', { promotionId: promotion.id })
+      // iss-0085: cancelled / refunded orders give the coupon back.
+      .andWhere('placedOrder.status NOT IN (:...releasedStatuses)', {
+        releasedStatuses: [OrderStatus.CANCELLED, OrderStatus.REFUNDED],
+      });
 
     const clauses: string[] = [];
     const params: Record<string, unknown> = {};

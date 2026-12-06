@@ -2,6 +2,11 @@ import { BadRequestException } from '@nestjs/common';
 import { OrderFulfillmentService } from './order-fulfillment.service';
 import { Order, OrderStatus, PaymentMethod } from '../../database/entities/order.entity';
 import { FulfillmentStatus, OrderItem } from '../../database/entities/order-item.entity';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
+
+jest.mock('../promotions/release-order-promotion-usages.util', () => ({
+  releaseOrderPromotionUsages: jest.fn().mockResolvedValue(0),
+}));
 
 describe('OrderFulfillmentService hold guards', () => {
   let service: OrderFulfillmentService;
@@ -144,6 +149,7 @@ describe('OrderFulfillmentService hold guards', () => {
       'ord-1',
       'Vendor cancelled order after payment',
     );
+    expect(releaseOrderPromotionUsages).toHaveBeenCalledWith(transactionManager, 'ord-1');
     expect(transactionManager.update).toHaveBeenCalledWith(
       expect.anything(),
       { id: expect.anything() },

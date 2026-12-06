@@ -26,6 +26,7 @@ import { PromotionsService, PromotionCartLine } from '../promotions/promotions.s
 import { GuestOrderLinkService } from './guest-order-link.service';
 import { CustomerRepository } from '../../database/repositories/customer.repository';
 import { InventoryService } from '../inventory/inventory.service';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
 import { CartService } from '../cart/cart.service';
 import { Store, StoreStatus } from '../../database/entities/store.entity';
 import {
@@ -1445,6 +1446,7 @@ export class OrdersService {
           manager,
           `Order status changed to ${status}`,
         );
+        await releaseOrderPromotionUsages(manager, id);
       }
 
       await manager.save(

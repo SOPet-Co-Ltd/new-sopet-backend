@@ -5,6 +5,11 @@ import { Payment } from '../../database/entities/payment.entity';
 import { FulfillmentStatus, OrderItem } from '../../database/entities/order-item.entity';
 import { CustomerOrderListFilter } from './order-list-filter.util';
 import * as OrderMapper from './order.mapper';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
+
+jest.mock('../promotions/release-order-promotion-usages.util', () => ({
+  releaseOrderPromotionUsages: jest.fn().mockResolvedValue(0),
+}));
 
 describe('OrdersService', () => {
   let service: OrdersService;
@@ -1173,6 +1178,41 @@ describe('OrdersService', () => {
       'ord-1',
       'Order cancelled after payment',
     );
+  });
+
+  // iss-0085: coupon entitlement is returned when an order is cancelled or refunded.
+  it.each([OrderStatus.CANCELLED, OrderStatus.REFUNDED])(
+    'releases promotion usages when order status becomes %s',
+    async (status) => {
+      orderRepository.findOne.mockResolvedValue({
+        id: 'ord-1',
+        status: OrderStatus.PENDING_PAYMENT,
+        items: [],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      });
+
+      await service.updateStatus('ord-1', status, 'admin-1');
+
+      expect(releaseOrderPromotionUsages).toHaveBeenCalledWith(mockManager, 'ord-1');
+    },
+  );
+
+  it('does not release promotion usages for non-terminal status changes', async () => {
+    (releaseOrderPromotionUsages as jest.Mock).mockClear();
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-1',
+      status: OrderStatus.PAID,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+
+    await service.updateStatus('ord-1', OrderStatus.PROCESSING, 'admin-1');
+
+    expect(releaseOrderPromotionUsages).not.toHaveBeenCalled();
   });
 
   it('marks the Beam payment refunded when a paid order is cancelled', async () => {
