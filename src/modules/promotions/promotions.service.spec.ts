@@ -335,6 +335,24 @@ describe('PromotionsService', () => {
     });
   });
 
+  it('iss-0085: ignores cancelled and refunded orders when counting per-customer usage', async () => {
+    promotionRepository.findOne.mockResolvedValue({
+      ...mockPromotion,
+      usagePerCustomer: 1,
+    });
+    usageQueryBuilder.getCount.mockResolvedValue(0);
+
+    const result = await service.validateCode('WELCOME10', 1000, undefined, {
+      customerId: 'cust-1',
+    });
+
+    expect(result.discountAmount).toBe(100);
+    expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
+      'placedOrder.status NOT IN (:...releasedStatuses)',
+      { releasedStatuses: [OrderStatus.CANCELLED, OrderStatus.REFUNDED] },
+    );
+  });
+
   it('rejects promotion when guest phone usage limit is reached', async () => {
     promotionRepository.findOne.mockResolvedValue({
       ...mockPromotion,

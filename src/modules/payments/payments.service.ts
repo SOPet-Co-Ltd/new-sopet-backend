@@ -20,6 +20,7 @@ import { DashboardEventsService } from '../dashboard-events/dashboard-events.ser
 import { DashboardActivityKind } from '../dashboard-events/dashboard-activity.constants';
 import { PaymentEventsService } from './payment-events.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
 import { PayoutsService } from '../payouts/payouts.service';
 import { StoresService } from '../stores/stores.service';
 import { UsersService } from '../users/users.service';
@@ -232,6 +233,7 @@ export class PaymentsService {
       await manager.save(order);
 
       await this.inventoryService.restoreOrderStock(order.id, manager, restoreReason);
+      await releaseOrderPromotionUsages(manager, order.id);
     });
 
     for (const payment of paymentsToFail) {

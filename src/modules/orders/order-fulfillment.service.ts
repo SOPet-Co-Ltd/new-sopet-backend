@@ -14,6 +14,7 @@ import { Store } from '../../database/entities/store.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StoresService } from '../stores/stores.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
 import {
   assertVendorItemsUniform,
   deriveOrderStatusFromFulfillment,
@@ -489,6 +490,7 @@ export class OrderFulfillmentService {
       await manager.save(OrderItem, order.items);
 
       await this.inventoryService.restoreOrderStock(order.id, manager, 'Vendor cancelled order');
+      await releaseOrderPromotionUsages(manager, order.id);
 
       const pendingPayments = await manager.find(Payment, {
         where: { orderId: order.id, status: 'pending' },
