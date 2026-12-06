@@ -597,7 +597,8 @@ export class AnalyticsService {
     const monthStats = await this.orderRepository
       .createQueryBuilder('o')
       .select('COUNT(o.id)', 'orderCount')
-      .addSelect('COALESCE(SUM(o.total), 0)', 'revenue')
+      // Pre-coupon order value: merchandise + shipping. Coupons live on discount_amount.
+      .addSelect('COALESCE(SUM(o.subtotal + o.shippingFee), 0)', 'revenue')
       .where('o.customerId = :customerId', { customerId })
       .andWhere('o.status NOT IN (:...excludedStatuses)', {
         excludedStatuses: SUMMARY_EXCLUDED_STATUSES,
