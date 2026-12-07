@@ -166,8 +166,25 @@ describe('order.mapper', () => {
       expect(foreignShipping?.shippingFee).toBe(0);
     });
 
-    it('mapOrder sets viewerStoreDiscountAmount when viewer store and promotionUsages are loaded', () => {
-      const order = {
+    const multiStorePromotionUsages = [
+      {
+        discountAmount: 300,
+        promotion: { storeId: 'qa-limit', scope: PromotionScope.STORE },
+      },
+      {
+        discountAmount: 100,
+        promotion: { storeId: 'xhappy', scope: PromotionScope.STORE },
+      },
+      {
+        discountAmount: 50,
+        promotion: { storeId: null, scope: PromotionScope.PLATFORM },
+      },
+    ];
+
+    function createMultiStoreOrder(
+      storeShippings: { storeId: string; optionName: string; shippingFee: number }[],
+    ) {
+      return {
         id: 'ord-1',
         orderNumber: 'SP-1',
         status: 'paid',
@@ -196,23 +213,17 @@ describe('order.mapper', () => {
             productVariant: undefined,
           },
         ],
-        storeShippings: [],
+        storeShippings,
         shippingAddress: null,
-        promotionUsages: [
-          {
-            discountAmount: 300,
-            promotion: { storeId: 'qa-limit', scope: PromotionScope.STORE },
-          },
-          {
-            discountAmount: 100,
-            promotion: { storeId: 'xhappy', scope: PromotionScope.STORE },
-          },
-          {
-            discountAmount: 50,
-            promotion: { storeId: null, scope: PromotionScope.PLATFORM },
-          },
-        ],
+        promotionUsages: multiStorePromotionUsages,
       } as never;
+    }
+
+    it('mapOrder sets viewerStoreDiscountAmount when viewer store and promotionUsages are loaded', () => {
+      const order = createMultiStoreOrder([
+        { storeId: 'qa-limit', optionName: 'Kerry', shippingFee: 25 },
+        { storeId: 'xhappy', optionName: 'Kerry', shippingFee: 25 },
+      ]);
 
       const qaView = mapOrder(order, 'qa-limit');
       const xhappyView = mapOrder(order, 'xhappy');
@@ -221,6 +232,16 @@ describe('order.mapper', () => {
       expect(qaView.viewerStoreDiscountAmount).toBe(325);
       expect(xhappyView.viewerStoreDiscountAmount).toBe(125);
       expect(adminView.viewerStoreDiscountAmount).toBeNull();
+    });
+
+    it('mapOrder redistributes platform discount when merchandise is fully couponed (reopen)', () => {
+      const order = createMultiStoreOrder([
+        { storeId: 'qa-limit', optionName: 'Kerry', shippingFee: 0 },
+        { storeId: 'xhappy', optionName: 'Kerry', shippingFee: 50 },
+      ]);
+
+      expect(mapOrder(order, 'qa-limit').viewerStoreDiscountAmount).toBe(300);
+      expect(mapOrder(order, 'xhappy').viewerStoreDiscountAmount).toBe(150);
     });
   });
 });

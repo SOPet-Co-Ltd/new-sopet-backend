@@ -220,8 +220,8 @@ describe('OrdersService', () => {
     ).rejects.toMatchObject({ response: { code: 'GUEST_PHONE_REQUIRED' } });
   });
 
-  it.each(['promptpay', 'truemoney', 'credit_card'] as const)(
-    'rejects zero payable total for online payment method %s (iss-0091)',
+  it.each(['promptpay', 'truemoney', 'credit_card', 'bank_transfer'] as const)(
+    'rejects zero payable total for payment method %s (iss-0091)',
     async (paymentMethod) => {
       variantRepository.findOne.mockResolvedValue(variant);
       promotionsService.applyStackedPromotions.mockResolvedValue({

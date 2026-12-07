@@ -138,6 +138,11 @@ export function mapOrder(order: Order, viewerStoreId?: string): OrderType {
           orderDiscountAmount: Number(order.discountAmount),
           storeId: viewerStoreId,
           items: order.items,
+          storeShippings:
+            order.storeShippings?.map((shipping) => ({
+              storeId: shipping.storeId,
+              shippingFee: Number(shipping.shippingFee),
+            })) ?? [],
           promotionUsages: order.promotionUsages,
           promotionUsagesLoaded: true,
         })
