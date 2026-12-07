@@ -31,7 +31,6 @@ import { CartService } from '../cart/cart.service';
 import { Store, StoreStatus } from '../../database/entities/store.entity';
 import {
   isBeamPaymentMethod,
-  isNonOmiseCheckoutPaymentMethod,
   normalizeCheckoutPaymentMethod,
 } from '../../common/utils/checkout-payment.util';
 import { normalizeThaiPhoneToLocal } from '../../common/utils/phone.util';
@@ -458,7 +457,9 @@ export class OrdersService {
     const total = subtotal + shippingFee - discountAmount;
 
     const payableSatang = Math.round(total * 100);
-    if (payableSatang === 0 && !isNonOmiseCheckoutPaymentMethod(normalizedPaymentMethod)) {
+    // COD may be a ฿0 order. Bank transfer still shows a payable instruction page,
+    // so it must not reserve the coupon or create a pending order (iss-0091).
+    if (payableSatang === 0 && normalizedPaymentMethod !== 'cod') {
       throw new BadRequestException({
         code: 'ZERO_AMOUNT_NOT_CHARGEABLE',
         message: 'Order total is zero and cannot be charged via online payment',
