@@ -289,7 +289,8 @@ describe('CustomersService', () => {
         andWhere: jest.fn().mockReturnThis(),
         getRawOne: jest.fn().mockResolvedValue({
           orderCount: '2',
-          totalSpent: '1500.50',
+          totalSpent: '1400.50',
+          aovBase: '1500.50',
           lastOrderAt: new Date('2026-01-15T10:00:00Z'),
         }),
       };
@@ -316,7 +317,7 @@ describe('CustomersService', () => {
 
       const result = await service.getInsightsForAdmin('cust-1');
 
-      expect(result.totalSpent).toBe(1500.5);
+      expect(result.totalSpent).toBe(1400.5);
       expect(result.orderCount).toBe(2);
       expect(result.averageOrderValue).toBe(750.25);
       expect(result.addressCount).toBe(3);
@@ -332,6 +333,10 @@ describe('CustomersService', () => {
         }),
       );
       expect(findArgs).not.toHaveProperty('take');
+      expect(statsQb.addSelect).toHaveBeenCalledWith(
+        'COALESCE(SUM(order.subtotal + order.shippingFee), 0)',
+        'aovBase',
+      );
     });
 
     it('throws NotFound when customer does not exist', async () => {

@@ -472,16 +472,23 @@ export class CustomersService {
       .createQueryBuilder('order')
       .select('COUNT(order.id)', 'orderCount')
       .addSelect('COALESCE(SUM(order.total), 0)', 'totalSpent')
+      .addSelect('COALESCE(SUM(order.subtotal + order.shippingFee), 0)', 'aovBase')
       .addSelect('MAX(order.createdAt)', 'lastOrderAt')
       .where('order.customerId = :customerId', { customerId: decoded })
       .andWhere('order.status NOT IN (:...excludedStatuses)', {
         excludedStatuses: CUSTOMER_SPEND_EXCLUDED_STATUSES,
       })
-      .getRawOne<{ orderCount: string; totalSpent: string; lastOrderAt: Date | null }>();
+      .getRawOne<{
+        orderCount: string;
+        totalSpent: string;
+        aovBase: string;
+        lastOrderAt: Date | null;
+      }>();
 
     const orderCount = Number(statsResult?.orderCount ?? 0);
     const totalSpent = Number(statsResult?.totalSpent ?? 0);
-    const averageOrderValue = orderCount > 0 ? totalSpent / orderCount : 0;
+    const aovBase = Number(statsResult?.aovBase ?? 0);
+    const averageOrderValue = orderCount > 0 ? aovBase / orderCount : 0;
 
     const [addressCount, favoriteCount, recentOrders] = await Promise.all([
       this.savedAddressRepository.count({ where: { customerId: decoded } }),
@@ -534,17 +541,24 @@ export class CustomersService {
       .createQueryBuilder('order')
       .select('COUNT(order.id)', 'orderCount')
       .addSelect('COALESCE(SUM(order.total), 0)', 'totalSpent')
+      .addSelect('COALESCE(SUM(order.subtotal + order.shippingFee), 0)', 'aovBase')
       .addSelect('MAX(order.createdAt)', 'lastOrderAt')
       .where('order.customer_id IS NULL')
       .andWhere('order.guest_phone IN (:...phoneVariants)', { phoneVariants })
       .andWhere('order.status NOT IN (:...excludedStatuses)', {
         excludedStatuses: CUSTOMER_SPEND_EXCLUDED_STATUSES,
       })
-      .getRawOne<{ orderCount: string; totalSpent: string; lastOrderAt: Date | null }>();
+      .getRawOne<{
+        orderCount: string;
+        totalSpent: string;
+        aovBase: string;
+        lastOrderAt: Date | null;
+      }>();
 
     const orderCount = Number(statsResult?.orderCount ?? 0);
     const totalSpent = Number(statsResult?.totalSpent ?? 0);
-    const averageOrderValue = orderCount > 0 ? totalSpent / orderCount : 0;
+    const aovBase = Number(statsResult?.aovBase ?? 0);
+    const averageOrderValue = orderCount > 0 ? aovBase / orderCount : 0;
 
     const recentOrders = await this.orderRepository
       .createQueryBuilder('order')

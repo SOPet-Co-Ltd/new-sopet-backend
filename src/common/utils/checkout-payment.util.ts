@@ -28,6 +28,16 @@ export function isNonOmiseCheckoutPaymentMethod(method: CheckoutPaymentMethod): 
   return method === 'cod' || method === 'bank_transfer';
 }
 
+/**
+ * Channels collected by Beam. PromptPay is the QR / PromptPay rail.
+ * COD and bank transfer stay manual.
+ */
+export const BEAM_PAYMENT_METHODS = ['promptpay', 'credit_card', 'truemoney', 'shopeepay'] as const;
+
+export function isBeamPaymentMethod(method: string | null | undefined): boolean {
+  return method != null && (BEAM_PAYMENT_METHODS as readonly string[]).includes(method);
+}
+
 export function isOmiseWalletPaymentMethod(
   method: CheckoutPaymentMethod,
 ): method is 'truemoney' | 'shopeepay' {

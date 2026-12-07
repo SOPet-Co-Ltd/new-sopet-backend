@@ -18,16 +18,36 @@ function order(partial: {
 }
 
 describe('isVendorOrderActionable', () => {
-  it('marks unpaid non-bank-transfer orders as actionable (mark_paid)', () => {
+  it('marks unpaid COD orders as actionable (mark_paid)', () => {
     expect(
       isVendorOrderActionable(
         order({
           status: OrderStatus.PENDING_PAYMENT,
+          paymentMethod: PaymentMethod.COD,
           items: [{ storeId: STORE, fulfillmentStatus: FulfillmentStatus.PENDING }],
         }),
         STORE,
       ),
     ).toBe(true);
+  });
+
+  // iss-0093: a pending Beam order is not vendor work. Payment arrives via the webhook.
+  it.each([
+    PaymentMethod.PROMPTPAY,
+    PaymentMethod.CREDIT_CARD,
+    PaymentMethod.TRUEMONEY,
+    PaymentMethod.SHOPEEPAY,
+  ])('excludes pending %s from the action queue', (paymentMethod) => {
+    expect(
+      isVendorOrderActionable(
+        order({
+          status: OrderStatus.PENDING_PAYMENT,
+          paymentMethod,
+          items: [{ storeId: STORE, fulfillmentStatus: FulfillmentStatus.PENDING }],
+        }),
+        STORE,
+      ),
+    ).toBe(false);
   });
 
   it('excludes pending bank_transfer (platform confirms)', () => {

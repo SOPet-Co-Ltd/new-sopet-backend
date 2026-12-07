@@ -24,6 +24,8 @@ import { AuditAction, AuditResourceType } from '../audit-logs/audit-log.constant
 import { getAuditRequestContext } from '../audit-logs/audit-request-context';
 import { AuditActorType } from '../../database/entities/audit-log.entity';
 import type { GraphqlContext } from '../../graphql/loaders/graphql-context.types';
+import { normalizeThaiPhoneToLocal } from '../../common/utils/phone.util';
+import type { PromotionCustomerIdentity } from './promotions.service';
 
 @Resolver()
 export class PromotionsResolver {
@@ -32,6 +34,21 @@ export class PromotionsResolver {
     private readonly storesService: StoresService,
     private readonly auditLogsService: AuditLogsService,
   ) {}
+
+  private resolveValidatePromotionCustomer(
+    customerId: string | undefined,
+    guestPhone: string | undefined,
+  ): PromotionCustomerIdentity | undefined {
+    if (customerId) {
+      return { customerId };
+    }
+    const trimmed = guestPhone?.trim();
+    if (!trimmed) {
+      return undefined;
+    }
+    const normalized = normalizeThaiPhoneToLocal(trimmed);
+    return normalized ? { guestPhone: normalized } : undefined;
+  }
 
   private async logPromotionAudit(
     adminId: string,
@@ -63,7 +80,7 @@ export class PromotionsResolver {
         input.code,
         input.subtotal,
         input.storeId,
-        customerId ? { customerId } : undefined,
+        this.resolveValidatePromotionCustomer(customerId, input.guestPhone),
         { mode: 'preview', lines: input.lines, shippingFee: input.shippingFee },
       );
     return {

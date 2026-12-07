@@ -26,9 +26,14 @@ import { PromotionsService, PromotionCartLine } from '../promotions/promotions.s
 import { GuestOrderLinkService } from './guest-order-link.service';
 import { CustomerRepository } from '../../database/repositories/customer.repository';
 import { InventoryService } from '../inventory/inventory.service';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
 import { CartService } from '../cart/cart.service';
 import { Store, StoreStatus } from '../../database/entities/store.entity';
-import { normalizeCheckoutPaymentMethod } from '../../common/utils/checkout-payment.util';
+import {
+  isBeamPaymentMethod,
+  isNonOmiseCheckoutPaymentMethod,
+  normalizeCheckoutPaymentMethod,
+} from '../../common/utils/checkout-payment.util';
 import { normalizeThaiPhoneToLocal } from '../../common/utils/phone.util';
 import { issueGuestPayToken } from '../../common/utils/guest-pay-token.util';
 import { PaginatedResponse } from '../../common/interfaces';
@@ -439,7 +444,9 @@ export class OrdersService {
         customerId
           ? { customerId }
           : normalizedGuestPhone
-            ? { guestPhone: normalizedGuestPhone }
+            ? linkedCustomerId
+              ? { customerId: linkedCustomerId, guestPhone: normalizedGuestPhone }
+              : { guestPhone: normalizedGuestPhone }
             : undefined,
         { mode: 'apply', lines: promotionLines, shippingFee, storeShippingFees },
       );
@@ -449,6 +456,14 @@ export class OrdersService {
     }
 
     const total = subtotal + shippingFee - discountAmount;
+
+    const payableSatang = Math.round(total * 100);
+    if (payableSatang === 0 && !isNonOmiseCheckoutPaymentMethod(normalizedPaymentMethod)) {
+      throw new BadRequestException({
+        code: 'ZERO_AMOUNT_NOT_CHARGEABLE',
+        message: 'Order total is zero and cannot be charged via online payment',
+      });
+    }
 
     // Guest checkout (no JWT): issue pay token once. Authenticated create skips this.
     const guestPayTokenIssue = !customerId && normalizedGuestPhone ? issueGuestPayToken() : null;
@@ -995,6 +1010,8 @@ export class OrdersService {
       .leftJoinAndSelect('product.images', 'productImages')
       .leftJoinAndSelect('order.shippingAddress', 'shippingAddress')
       .leftJoinAndSelect('order.storeShippings', 'storeShippings')
+      .leftJoinAndSelect('order.promotionUsages', 'promotionUsages')
+      .leftJoinAndSelect('promotionUsages.promotion', 'promotion')
       .where('order.id = :orderId', { orderId })
       .andWhere(
         `EXISTS (
@@ -1360,6 +1377,17 @@ export class OrdersService {
       });
     }
 
+    if (
+      status === OrderStatus.PAID &&
+      previousStatus !== OrderStatus.PAID &&
+      isBeamPaymentMethod(order.paymentMethod)
+    ) {
+      throw new BadRequestException({
+        code: 'BEAM_PAYMENT_NOT_MANUAL',
+        message: 'Beam payments are confirmed only by the Beam payment callback',
+      });
+    }
+
     assertNotManualHoldTransition(previousStatus, status);
 
     if (status === OrderStatus.CANCELLED || status === OrderStatus.REFUNDED) {
@@ -1418,6 +1446,7 @@ export class OrdersService {
           manager,
           `Order status changed to ${status}`,
         );
+        await releaseOrderPromotionUsages(manager, id);
       }
 
       await manager.save(

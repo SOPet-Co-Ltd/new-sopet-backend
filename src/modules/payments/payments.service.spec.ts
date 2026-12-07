@@ -24,6 +24,11 @@ import { BankTransferSettingsService } from '../platform/bank-transfer-settings.
 import { OrderAuditLogsService } from '../order-audit-logs/order-audit-logs.service';
 import { OrderAuditLog } from '../../database/entities/order-audit-log.entity';
 import { OrderStatusHistory } from '../../database/entities/order-status-history.entity';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
+
+jest.mock('../promotions/release-order-promotion-usages.util', () => ({
+  releaseOrderPromotionUsages: jest.fn().mockResolvedValue(0),
+}));
 
 function guestPayFixture(plaintext = 'a'.repeat(64)) {
   return {
@@ -625,6 +630,27 @@ describe('PaymentsService createCharge return_uri', () => {
       total: 300,
     });
     orderRepository.save.mockResolvedValue(undefined);
+  });
+
+  it('rejects Beam createCharge when order.total is zero (iss-0091)', async () => {
+    service = await compileService(STOREFRONT_ORIGIN);
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-1',
+      customerId: 'cust-1',
+      status: OrderStatus.PENDING_PAYMENT,
+      total: 0,
+    });
+
+    await expect(
+      service.createCharge({
+        orderId: 'ord-1',
+        amount: 0,
+        currency: 'THB',
+        paymentMethod: 'truemoney',
+        customerId: 'cust-1',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'ZERO_AMOUNT_NOT_CHARGEABLE' } });
+    expect(beamServiceMock.createCharge).not.toHaveBeenCalled();
   });
 
   it('binds Beam charge amount to order.total ignoring client underpay', async () => {
@@ -2016,6 +2042,7 @@ describe('PaymentsService cancelStaleUnpaidOrders (AC-019–021)', () => {
       expect.anything(),
       'Unpaid order expired',
     );
+    expect(releaseOrderPromotionUsages).toHaveBeenCalledWith(expect.anything(), 'ord-stale-1');
     expect(paymentEventsServiceMock.publishPaymentStatusUpdated).toHaveBeenCalledWith(
       pendingPayment,
     );
