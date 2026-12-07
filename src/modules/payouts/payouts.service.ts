@@ -26,6 +26,7 @@ import {
   consumeToAmount,
   effectiveRate,
   finalizeBreakdown,
+  netOrderSliceProduct,
   unpaidShippingForRemainingProduct,
   type Breakdown,
   type PriorPayout,
@@ -913,6 +914,16 @@ export class PayoutsService {
         vendorImportSource: OrderDataSource.VENDOR_IMPORT,
       })
       .select('COALESCE(SUM(item.subtotal), 0)', 'product')
+      .addSelect((subQuery) => {
+        return subQuery
+          .select('COALESCE(SUM(slice_usage.discount_amount), 0)')
+          .from(PromotionUsage, 'slice_usage')
+          .innerJoin(Promotion, 'slice_promo', 'slice_promo.id = slice_usage.promotion_id')
+          .where('slice_usage.order_id = order.id')
+          .andWhere('slice_promo.store_id = :storeId')
+          .andWhere('slice_promo.scope = :sliceStorePromoScope');
+      }, 'storeDiscount')
+      .setParameter('sliceStorePromoScope', PromotionScope.STORE)
       .addSelect(
         `GREATEST(0, LEAST(
           COALESCE(oss.shipping_fee, 0),
@@ -929,10 +940,10 @@ export class PayoutsService {
       .orderBy('order.paid_at', 'ASC', 'NULLS FIRST')
       .addOrderBy('order.created_at', 'ASC')
       .addOrderBy('order.id', 'ASC')
-      .getRawMany<{ product: string; shipping: string }>();
+      .getRawMany<{ product: string; storeDiscount: string; shipping: string }>();
 
     return rows.map((row) => ({
-      product: Number(row.product ?? 0),
+      product: netOrderSliceProduct(Number(row.product ?? 0), Number(row.storeDiscount ?? 0)),
       shipping: Number(row.shipping ?? 0),
     }));
   }

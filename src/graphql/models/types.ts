@@ -545,6 +545,13 @@ export class OrderType {
   @Field(() => Float)
   discountAmount!: number;
 
+  /**
+   * Store-scoped discount for vendor detail on multi-store orders (own store coupons +
+   * prorated platform). Null when not a vendor-scoped query or usages were not loaded.
+   */
+  @Field(() => Float, { nullable: true })
+  viewerStoreDiscountAmount?: number | null;
+
   @Field(() => Float)
   total!: number;
 
@@ -719,6 +726,14 @@ export class AdminOrder {
 
   @Field(() => AdminOrderCustomer, { nullable: true })
   customer?: AdminOrderCustomer | null;
+
+  /** Beam charge id from order.paymentReference when present (admin-only). */
+  @Field(() => String, { nullable: true })
+  beamChargeId?: string | null;
+
+  /** Lighthouse transaction URL for beamChargeId when present (admin-only). */
+  @Field(() => String, { nullable: true })
+  beamTransactionUrl?: string | null;
 }
 
 @ObjectType()
@@ -740,6 +755,10 @@ export class PaymentType {
 
   @Field(() => String, { nullable: true })
   orderNumber?: string | null;
+
+  /** Order fulfillment/payment status when the order relation is loaded. */
+  @Field(() => String, { nullable: true })
+  orderStatus?: string | null;
 
   @Field(() => Float)
   amount!: number;
@@ -2314,6 +2333,9 @@ export class VendorCustomerType {
 
   @Field()
   isVerified!: boolean;
+
+  @Field()
+  isGuest!: boolean;
 
   @Field(() => Date, { nullable: true })
   lastLoginAt?: Date | null;

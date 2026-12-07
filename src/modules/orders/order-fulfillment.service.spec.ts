@@ -2,6 +2,11 @@ import { BadRequestException } from '@nestjs/common';
 import { OrderFulfillmentService } from './order-fulfillment.service';
 import { Order, OrderStatus, PaymentMethod } from '../../database/entities/order.entity';
 import { FulfillmentStatus, OrderItem } from '../../database/entities/order-item.entity';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
+
+jest.mock('../promotions/release-order-promotion-usages.util', () => ({
+  releaseOrderPromotionUsages: jest.fn().mockResolvedValue(0),
+}));
 
 describe('OrderFulfillmentService hold guards', () => {
   let service: OrderFulfillmentService;
@@ -144,6 +149,7 @@ describe('OrderFulfillmentService hold guards', () => {
       'ord-1',
       'Vendor cancelled order after payment',
     );
+    expect(releaseOrderPromotionUsages).toHaveBeenCalledWith(transactionManager, 'ord-1');
     expect(transactionManager.update).toHaveBeenCalledWith(
       expect.anything(),
       { id: expect.anything() },
@@ -289,6 +295,52 @@ describe('OrderFulfillmentService hold guards', () => {
         service.markVendorOrderPaid('vendor-1', 'store-1', 'ord-1'),
       ).rejects.toMatchObject({ response: { code: 'INVALID_ORDER_STATUS' } });
     });
+    // iss-0093: vendor must not mark a Beam order paid. Payment status comes from the webhook.
+    it.each([
+      PaymentMethod.PROMPTPAY,
+      PaymentMethod.CREDIT_CARD,
+      PaymentMethod.TRUEMONEY,
+      PaymentMethod.SHOPEEPAY,
+    ])('rejects marking a pending %s order paid', async (paymentMethod) => {
+      const items = [
+        {
+          id: 'item-1',
+          orderId: 'ord-1',
+          storeId: 'store-1',
+          fulfillmentStatus: FulfillmentStatus.PENDING,
+        },
+      ] as OrderItem[];
+      orderRepository.findOne.mockResolvedValue({
+        ...pendingPaymentOrder(items),
+        paymentMethod,
+      });
+
+      await expect(
+        service.markVendorOrderPaid('vendor-1', 'store-1', 'ord-1'),
+      ).rejects.toMatchObject({ response: { code: 'BEAM_PAYMENT_NOT_MANUAL' } });
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('still marks a pending COD order paid', async () => {
+      const items = [
+        {
+          id: 'item-1',
+          orderId: 'ord-1',
+          storeId: 'store-1',
+          fulfillmentStatus: FulfillmentStatus.PENDING,
+        },
+      ] as OrderItem[];
+      orderRepository.findOne.mockResolvedValue({
+        ...pendingPaymentOrder(items),
+        paymentMethod: PaymentMethod.COD,
+      });
+
+      const result = await service.markVendorOrderPaid('vendor-1', 'store-1', 'ord-1');
+
+      expect(result.status).toBe(OrderStatus.PAID);
+      expect(result.paidAt).toBeInstanceOf(Date);
+    });
+
     it('rejects bank_transfer with BANK_TRANSFER_ADMIN_ONLY', async () => {
       const items = [
         {

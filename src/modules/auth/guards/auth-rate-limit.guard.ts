@@ -84,7 +84,7 @@ export class AuthRateLimitGuard implements CanActivate {
     if (!identity) {
       // No stable visitor identity — do not collapse all callers into one bucket.
       // Fail closed for auth endpoints (tight abuse surface).
-      this.throwRateLimited();
+      this.throwRateLimited(this.defaultRetryAfterSeconds());
     }
 
     const key = `rate_limit:auth:${operation}:${identity}`;
@@ -94,6 +94,11 @@ export class AuthRateLimitGuard implements CanActivate {
     }
 
     return this.enforceInMemoryLimit(key);
+  }
+
+  private defaultRetryAfterSeconds(): number {
+    const ttlMs = this.configService.get<number>('app.rateLimit.ttl') ?? 60000;
+    return Math.ceil(ttlMs / 1000);
   }
 
   private async enforceRedisLimit(key: string): Promise<boolean> {
@@ -107,7 +112,9 @@ export class AuthRateLimitGuard implements CanActivate {
     }
 
     if (count > limit) {
-      this.throwRateLimited();
+      const remaining = await this.redisService.ttl(key);
+      const retryAfterSeconds = remaining != null && remaining > 0 ? remaining : ttlSeconds;
+      this.throwRateLimited(retryAfterSeconds);
     }
 
     return true;
@@ -124,7 +131,8 @@ export class AuthRateLimitGuard implements CanActivate {
     }
 
     if (existing.count >= IN_MEMORY_AUTH_LIMIT) {
-      this.throwRateLimited();
+      const retryAfterSeconds = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+      this.throwRateLimited(retryAfterSeconds);
     }
 
     existing.count += 1;
@@ -142,11 +150,12 @@ export class AuthRateLimitGuard implements CanActivate {
     }
   }
 
-  private throwRateLimited(): never {
+  private throwRateLimited(retryAfterSeconds: number): never {
     throw new HttpException(
       {
         code: 'RATE_LIMIT_EXCEEDED',
         message: 'Too many requests. Please try again later.',
+        details: { retryAfterSeconds },
       },
       HttpStatus.TOO_MANY_REQUESTS,
     );

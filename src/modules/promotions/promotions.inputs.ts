@@ -105,6 +105,12 @@ export class ValidatePromotionInput {
   @IsNumber()
   @Min(0)
   shippingFee?: number;
+
+  /** Guest checkout phone for usagePerCustomer preview (ignored when JWT customerId is present). */
+  @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
+  guestPhone?: string;
 }
 
 @InputType()

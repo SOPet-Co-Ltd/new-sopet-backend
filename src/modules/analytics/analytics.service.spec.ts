@@ -220,12 +220,47 @@ describe('AnalyticsService', () => {
       const filters = (qb.andWhere.mock.calls as Array<[string]>).map((call) => call[0]).join('\n');
       expect(selected).toContain("'guest:'");
       expect(selected).toContain('guest_phone');
-      expect(added).toContain('promotion_usages');
-      expect(added).toContain('discount_amount');
-      expect(added).toContain("type NOT IN ('free_shipping'");
+      expect(added).toContain('SUM(oi.subtotal)');
+      expect(added).not.toContain('promotion_usages');
+      expect(added).not.toContain('discount_amount');
       expect(filters).not.toContain('customerId IS NOT NULL');
       expect(result.buyersInMonth).toBe(2);
       expect(result.orderCount).toBe(2);
+    });
+  });
+
+  describe('getCustomerPurchaseSummary', () => {
+    it('computes AOV from subtotal + shipping, not paid total after coupon', async () => {
+      customerRepository.findOne.mockResolvedValue({
+        id: 'cust-1',
+        createdAt: new Date('2020-01-01T00:00:00.000Z'),
+      });
+      const lifetimeQb = createOrderQb({
+        orderCount: '1',
+        lastAt: '2026-12-01T00:00:00.000Z',
+      });
+      const monthQb = createOrderQb({
+        orderCount: '1',
+        revenue: '1035',
+      });
+      orderRepository.createQueryBuilder
+        .mockReturnValueOnce(lifetimeQb)
+        .mockReturnValueOnce(monthQb);
+
+      const result = await service.getCustomerPurchaseSummary(
+        'cust-1',
+        2026,
+        12,
+        new Date('2026-12-06T12:00:00.000Z'),
+      );
+
+      const added = (monthQb.addSelect.mock.calls as Array<[string]>)
+        .map((call) => call[0])
+        .join('\n');
+      expect(added).toContain('o.subtotal');
+      expect(added).toContain('o.shippingFee');
+      expect(added).not.toContain('o.total');
+      expect(result.averageOrderValue).toBe(1035);
     });
   });
 });

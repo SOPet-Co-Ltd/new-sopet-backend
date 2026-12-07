@@ -1,5 +1,9 @@
 import { registerEnumType } from '@nestjs/graphql';
 import { SelectQueryBuilder } from 'typeorm';
+import {
+  BEAM_PAYMENT_METHODS,
+  isBeamPaymentMethod,
+} from '../../common/utils/checkout-payment.util';
 import { Order, OrderStatus, PaymentMethod } from '../../database/entities/order.entity';
 import { FulfillmentStatus } from '../../database/entities/order-item.entity';
 
@@ -57,7 +61,11 @@ export function isVendorOrderActionable(
   }
 
   if (order.status === 'pending_payment') {
-    return order.paymentMethod !== 'bank_transfer';
+    // Bank transfer is confirmed by platform admin. Beam channels wait for the webhook.
+    if (order.paymentMethod === 'bank_transfer' || isBeamPaymentMethod(order.paymentMethod)) {
+      return false;
+    }
+    return true;
   }
 
   if (fulfillmentStatuses.every((status) => status === 'delivered')) {
@@ -129,6 +137,7 @@ export function applyVendorActionQueueFilter(qb: SelectQueryBuilder<Order>, stor
       (
         "order"."status" = :pendingPaymentStatus
         AND "order"."payment_method" <> :bankTransferMethod
+        AND "order"."payment_method" NOT IN (:...beamPaymentMethods)
       )
       OR (
         "order"."status" <> :pendingPaymentStatus
@@ -162,6 +171,7 @@ export function applyVendorActionQueueFilter(qb: SelectQueryBuilder<Order>, stor
     {
       pendingPaymentStatus: OrderStatus.PENDING_PAYMENT,
       bankTransferMethod: PaymentMethod.BANK_TRANSFER,
+      beamPaymentMethods: [...BEAM_PAYMENT_METHODS],
       processingStatus: FulfillmentStatus.PROCESSING,
       pendingStatus: FulfillmentStatus.PENDING,
       ackOrderStatuses: [OrderStatus.PAID, OrderStatus.PROCESSING],

@@ -102,6 +102,7 @@ describe('PromotionsService', () => {
   };
   let usageQueryBuilder: {
     innerJoin: jest.Mock;
+    leftJoin: jest.Mock;
     where: jest.Mock;
     andWhere: jest.Mock;
     getCount: jest.Mock;
@@ -118,6 +119,7 @@ describe('PromotionsService', () => {
   beforeEach(() => {
     usageQueryBuilder = {
       innerJoin: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       getCount: jest.fn().mockResolvedValue(0),
@@ -293,6 +295,20 @@ describe('PromotionsService', () => {
     });
   });
 
+  it('rejects free shipping when merchandise is under 2000 even if the fee would be discounted', async () => {
+    promotionRepository.findOne.mockResolvedValue({
+      ...mockPromotion,
+      code: 'FREESHIP',
+      type: PromotionType.FREE_SHIPPING,
+      discountValue: 0,
+      minPurchaseAmount: '2000.00',
+    });
+
+    await expect(
+      validateCodeExtended(service, 'FREESHIP', 1647, undefined, undefined, { shippingFee: 35 }),
+    ).rejects.toMatchObject({ response: { code: 'PROMOTION_MIN_PURCHASE' } });
+  });
+
   it('rejects promotion when total usage limit is reached', async () => {
     promotionRepository.findOne.mockResolvedValue({
       ...mockPromotion,
@@ -319,6 +335,24 @@ describe('PromotionsService', () => {
     });
   });
 
+  it('iss-0085: ignores cancelled and refunded orders when counting per-customer usage', async () => {
+    promotionRepository.findOne.mockResolvedValue({
+      ...mockPromotion,
+      usagePerCustomer: 1,
+    });
+    usageQueryBuilder.getCount.mockResolvedValue(0);
+
+    const result = await service.validateCode('WELCOME10', 1000, undefined, {
+      customerId: 'cust-1',
+    });
+
+    expect(result.discountAmount).toBe(100);
+    expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
+      'placedOrder.status NOT IN (:...releasedStatuses)',
+      { releasedStatuses: [OrderStatus.CANCELLED, OrderStatus.REFUNDED] },
+    );
+  });
+
   it('rejects promotion when guest phone usage limit is reached', async () => {
     promotionRepository.findOne.mockResolvedValue({
       ...mockPromotion,
@@ -331,6 +365,63 @@ describe('PromotionsService', () => {
     ).rejects.toMatchObject({
       response: { code: 'PROMOTION_CUSTOMER_LIMIT' },
     });
+  });
+
+  it('guest phone usage limit matches local and legacy +66 order rows', async () => {
+    promotionRepository.findOne.mockResolvedValue({
+      ...mockPromotion,
+      usagePerCustomer: 1,
+    });
+    usageQueryBuilder.getCount.mockResolvedValue(1);
+
+    await service.validateCode(
+      'WELCOME10',
+      100,
+      undefined,
+      { guestPhone: '+66812345678' },
+      {
+        mode: 'preview',
+      },
+    );
+
+    expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('placedOrder.guest_phone IN (:...guestPhones)'),
+      expect.objectContaining({
+        guestPhones: expect.arrayContaining(['0812345678', '+66812345678', '081-234-5678']),
+      }),
+    );
+    expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('usageCustomer.phone IN (:...guestPhones)'),
+      expect.anything(),
+    );
+    expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('usageShipping.phone IN (:...guestPhones)'),
+      expect.anything(),
+    );
+  });
+
+  it('counts member orders and guest-phone orders together', async () => {
+    promotionRepository.findOne.mockResolvedValue({
+      ...mockPromotion,
+      usagePerCustomer: 1,
+    });
+    usageQueryBuilder.getCount.mockResolvedValue(1);
+
+    await service.validateCode(
+      'WELCOME10',
+      100,
+      undefined,
+      { customerId: 'cust-1', guestPhone: '0812345678' },
+      { mode: 'preview' },
+    );
+
+    expect(usageQueryBuilder.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('placedOrder.customer_id = :customerId'),
+      expect.objectContaining({
+        customerId: 'cust-1',
+        guestPhones: expect.arrayContaining(['0812345678']),
+      }),
+    );
   });
 
   it('allows unlimited per-customer usage when usagePerCustomer is 0', async () => {

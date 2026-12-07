@@ -5,6 +5,11 @@ import { Payment } from '../../database/entities/payment.entity';
 import { FulfillmentStatus, OrderItem } from '../../database/entities/order-item.entity';
 import { CustomerOrderListFilter } from './order-list-filter.util';
 import * as OrderMapper from './order.mapper';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
+
+jest.mock('../promotions/release-order-promotion-usages.util', () => ({
+  releaseOrderPromotionUsages: jest.fn().mockResolvedValue(0),
+}));
 
 describe('OrdersService', () => {
   let service: OrdersService;
@@ -215,6 +220,70 @@ describe('OrdersService', () => {
     ).rejects.toMatchObject({ response: { code: 'GUEST_PHONE_REQUIRED' } });
   });
 
+  it.each(['promptpay', 'truemoney', 'credit_card'] as const)(
+    'rejects zero payable total for online payment method %s (iss-0091)',
+    async (paymentMethod) => {
+      variantRepository.findOne.mockResolvedValue(variant);
+      promotionsService.applyStackedPromotions.mockResolvedValue({
+        discountAmount: 100,
+        promotions: [{ id: 'promo-1', type: 'fixed', discountValue: 100 }],
+        discountsByPromotionId: { 'promo-1': 100 },
+        freeUnits: 0,
+      });
+      dataSource.transaction.mockClear();
+
+      await expect(
+        service.create(
+          {
+            items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+            paymentMethod,
+            guestPhone: '+66812345678',
+            guestName: 'Guest',
+            shippingAddress,
+            storePromotionCodes: ['QASHAWN999'],
+          },
+          'cust-1',
+        ),
+      ).rejects.toMatchObject({ response: { code: 'ZERO_AMOUNT_NOT_CHARGEABLE' } });
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it('allows zero total createOrder for COD (non-Beam checkout)', async () => {
+    variantRepository.findOne.mockResolvedValue(variant);
+    promotionsService.applyStackedPromotions.mockResolvedValue({
+      discountAmount: 100,
+      promotions: [{ id: 'promo-1', type: 'fixed', discountValue: 100 }],
+      discountsByPromotionId: { 'promo-1': 100 },
+      freeUnits: 0,
+    });
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-zero-cod',
+      orderNumber: 'ORD-ZERO',
+      status: OrderStatus.PENDING_PAYMENT,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+    dataSource.transaction.mockClear();
+
+    await service.create(
+      {
+        items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+        paymentMethod: 'cod',
+        guestPhone: '+66812345678',
+        guestName: 'Guest',
+        shippingAddress,
+        storePromotionCodes: ['QASHAWN999'],
+      },
+      'cust-1',
+    );
+
+    expect(dataSource.transaction).toHaveBeenCalled();
+  });
+
   it('requires shipping address', async () => {
     await expect(
       service.create(
@@ -390,6 +459,108 @@ describe('OrdersService', () => {
     ).rejects.toMatchObject({ response: { code: 'PRICE_CHANGED' } });
   });
 
+  it.each([
+    ['lowered', -20, 80],
+    ['raised', 50, 150],
+  ] as const)(
+    'saves the %s catalog price when the client still sends the old price (iss-0080)',
+    async (_direction, priceAdjustment, expectedUnit) => {
+      const pricedVariant = {
+        ...variant,
+        priceAdjustment,
+        product: { ...variant.product, basePrice: 100 },
+      };
+      variantRepository.findOne.mockResolvedValue(pricedVariant);
+      mockManager.findOne.mockResolvedValue(pricedVariant);
+      orderRepository.findOne.mockResolvedValue({
+        id: 'ord-repriced',
+        orderNumber: 'ORD-REPRICE',
+        status: OrderStatus.PENDING_PAYMENT,
+        items: [],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      });
+
+      await service.create(
+        {
+          items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+          paymentMethod: 'promptpay',
+          guestPhone: '+66812345678',
+          guestName: 'Guest',
+          shippingAddress,
+        },
+        undefined,
+      );
+
+      expect(mockManager.create).toHaveBeenCalledWith(
+        Order,
+        expect.objectContaining({ subtotal: expectedUnit, total: expectedUnit }),
+      );
+      const orderItemCall = mockManager.create.mock.calls.find(([entity]) => entity === OrderItem);
+      expect(orderItemCall?.[1]).toMatchObject({
+        unitPrice: expectedUnit,
+        subtotal: expectedUnit,
+      });
+    },
+  );
+
+  it('does not create a payable-as-free order when the current variant price is 0 (iss-0080)', async () => {
+    variantRepository.findOne.mockResolvedValue({
+      ...variant,
+      priceAdjustment: 0,
+      product: { ...variant.product, basePrice: 0 },
+    });
+    dataSource.transaction.mockClear();
+
+    await expect(
+      service.create(
+        {
+          items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 250 }],
+          paymentMethod: 'promptpay',
+          guestPhone: '+66812345678',
+          guestName: 'Guest',
+          shippingAddress,
+        },
+        undefined,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'ZERO_AMOUNT_NOT_CHARGEABLE' } });
+
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('does not honor a client price of 0 when the catalog price is still payable (iss-0080)', async () => {
+    variantRepository.findOne.mockResolvedValue(variant);
+    mockManager.findOne.mockResolvedValue(variant);
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-client-zero',
+      orderNumber: 'ORD-CLIENT-ZERO',
+      status: OrderStatus.PENDING_PAYMENT,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+
+    await service.create(
+      {
+        items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 0 }],
+        paymentMethod: 'promptpay',
+        guestPhone: '+66812345678',
+        guestName: 'Guest',
+        shippingAddress,
+      },
+      undefined,
+    );
+
+    const orderItemCall = mockManager.create.mock.calls.find(([entity]) => entity === OrderItem);
+    expect(orderItemCall?.[1]).toMatchObject({ unitPrice: 100, subtotal: 100 });
+    expect(mockManager.create).toHaveBeenCalledWith(
+      Order,
+      expect.objectContaining({ subtotal: 100, total: 100 }),
+    );
+  });
+
   it('overwrites client price with campaign sale unit and snapshots catalog (AC-004/013)', async () => {
     const saleVariant = {
       ...variant,
@@ -469,6 +640,53 @@ describe('OrdersService', () => {
       saleDiscountPercent: 20,
       subtotal: 223.2,
     });
+  });
+
+  it('checks coupon usage against the member linked from the guest phone', async () => {
+    const saleVariant = {
+      ...variant,
+      priceAdjustment: 0,
+      product: { ...variant.product, basePrice: 100 },
+    };
+    variantRepository.findOne.mockResolvedValue(saleVariant);
+    mockManager.findOne.mockResolvedValue(saleVariant);
+    customerRepository.findActiveByPhone.mockResolvedValue({ id: 'cust-linked' });
+    promotionsService.applyStackedPromotions.mockResolvedValue({
+      discountAmount: 0,
+      promotions: [],
+      discountsByPromotionId: {},
+      freeUnits: 0,
+    });
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-linked',
+      orderNumber: 'ORD-LINKED',
+      status: OrderStatus.PENDING_PAYMENT,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+
+    await service.create(
+      {
+        items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+        paymentMethod: 'promptpay',
+        guestPhone: '093-293-7667',
+        guestName: 'Guest',
+        shippingAddress,
+        platformPromotionCode: 'ONCE',
+      },
+      undefined,
+    );
+
+    expect(promotionsService.applyStackedPromotions).toHaveBeenCalledWith(
+      100,
+      expect.any(Map),
+      'ONCE',
+      [],
+      { customerId: 'cust-linked', guestPhone: '0932937667' },
+      expect.objectContaining({ mode: 'apply' }),
+    );
   });
 
   const orderCreatePayload = (): Record<string, unknown> => {
@@ -814,6 +1032,49 @@ describe('OrdersService', () => {
     expect(notificationsService.notifyOrderStatusChanged).toHaveBeenCalled();
   });
 
+  // iss-0093: admin must not set a Beam order to paid. The Beam webhook is the only confirmation.
+  it.each([
+    PaymentMethod.PROMPTPAY,
+    PaymentMethod.CREDIT_CARD,
+    PaymentMethod.TRUEMONEY,
+    PaymentMethod.SHOPEEPAY,
+  ])('rejects setting a pending %s order to paid', async (paymentMethod) => {
+    const order = {
+      id: 'ord-1',
+      status: OrderStatus.PENDING_PAYMENT,
+      paymentMethod,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    };
+    orderRepository.findOne.mockResolvedValue(order);
+
+    await expect(service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1')).rejects.toMatchObject({
+      response: { code: 'BEAM_PAYMENT_NOT_MANUAL' },
+    });
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+    expect(order.status).toBe(OrderStatus.PENDING_PAYMENT);
+  });
+
+  it('still lets admin mark a pending COD order paid', async () => {
+    const order = {
+      id: 'ord-1',
+      status: OrderStatus.PENDING_PAYMENT,
+      paymentMethod: PaymentMethod.COD,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    };
+    orderRepository.findOne.mockResolvedValue(order);
+
+    const updated = await service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1');
+
+    expect(updated.status).toBe(OrderStatus.PAID);
+    expect(dataSource.transaction).toHaveBeenCalled();
+  });
+
   it('updates order status and notifies', async () => {
     const order = {
       id: 'ord-1',
@@ -917,6 +1178,41 @@ describe('OrdersService', () => {
       'ord-1',
       'Order cancelled after payment',
     );
+  });
+
+  // iss-0085: coupon entitlement is returned when an order is cancelled or refunded.
+  it.each([OrderStatus.CANCELLED, OrderStatus.REFUNDED])(
+    'releases promotion usages when order status becomes %s',
+    async (status) => {
+      orderRepository.findOne.mockResolvedValue({
+        id: 'ord-1',
+        status: OrderStatus.PENDING_PAYMENT,
+        items: [],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      });
+
+      await service.updateStatus('ord-1', status, 'admin-1');
+
+      expect(releaseOrderPromotionUsages).toHaveBeenCalledWith(mockManager, 'ord-1');
+    },
+  );
+
+  it('does not release promotion usages for non-terminal status changes', async () => {
+    (releaseOrderPromotionUsages as jest.Mock).mockClear();
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-1',
+      status: OrderStatus.PAID,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+
+    await service.updateStatus('ord-1', OrderStatus.PROCESSING, 'admin-1');
+
+    expect(releaseOrderPromotionUsages).not.toHaveBeenCalled();
   });
 
   it('marks the Beam payment refunded when a paid order is cancelled', async () => {

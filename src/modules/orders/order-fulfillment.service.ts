@@ -14,6 +14,7 @@ import { Store } from '../../database/entities/store.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StoresService } from '../stores/stores.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
 import {
   assertVendorItemsUniform,
   deriveOrderStatusFromFulfillment,
@@ -36,6 +37,7 @@ import {
   OrderAuditEventType,
 } from '../order-audit-logs/order-audit-log.constants';
 import { assertGuestPayTokenAccess } from '../../common/utils/guest-pay-token.util';
+import { isBeamPaymentMethod } from '../../common/utils/checkout-payment.util';
 import { assertOrderHasNoReviews } from './order-review-cancel.guard';
 
 @Injectable()
@@ -192,6 +194,13 @@ export class OrderFulfillmentService {
       throw new BadRequestException({
         code: 'INVALID_ORDER_STATUS',
         message: 'Only pending payment orders can be marked as paid',
+      });
+    }
+
+    if (isBeamPaymentMethod(order.paymentMethod)) {
+      throw new BadRequestException({
+        code: 'BEAM_PAYMENT_NOT_MANUAL',
+        message: 'Beam payments are confirmed only by the Beam payment callback',
       });
     }
 
@@ -481,6 +490,7 @@ export class OrderFulfillmentService {
       await manager.save(OrderItem, order.items);
 
       await this.inventoryService.restoreOrderStock(order.id, manager, 'Vendor cancelled order');
+      await releaseOrderPromotionUsages(manager, order.id);
 
       const pendingPayments = await manager.find(Payment, {
         where: { orderId: order.id, status: 'pending' },

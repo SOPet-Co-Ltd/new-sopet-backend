@@ -9,7 +9,6 @@ import { Customer } from '../../database/entities/customer.entity';
 import { Product } from '../../database/entities/product.entity';
 import { OrderStatus } from '../../database/entities/enums/order.enums';
 import { orderBuyerKeySql } from '../../common/sql/buyer-identity.sql';
-import { storeNetMerchandiseSql } from '../../common/sql/store-net-merchandise.sql';
 import {
   assertSummaryMonthNotBeforeCreatedAt,
   assertValidSummaryMonth,
@@ -419,7 +418,7 @@ export class AnalyticsService {
       .createQueryBuilder('oi')
       .innerJoin('oi.order', 'o')
       .select('COUNT(DISTINCT o.id)', 'orderCount')
-      .addSelect(storeNetMerchandiseSql(), 'revenue')
+      .addSelect('COALESCE(SUM(oi.subtotal), 0)', 'revenue')
       .addSelect(`COUNT(DISTINCT ${buyerKey})`, 'buyersInMonth')
       .where('oi.storeId = :storeId', { storeId })
       .andWhere('o.status NOT IN (:...excludedStatuses)', {
@@ -598,7 +597,8 @@ export class AnalyticsService {
     const monthStats = await this.orderRepository
       .createQueryBuilder('o')
       .select('COUNT(o.id)', 'orderCount')
-      .addSelect('COALESCE(SUM(o.total), 0)', 'revenue')
+      // Pre-coupon order value: merchandise + shipping. Coupons live on discount_amount.
+      .addSelect('COALESCE(SUM(o.subtotal + o.shippingFee), 0)', 'revenue')
       .where('o.customerId = :customerId', { customerId })
       .andWhere('o.status NOT IN (:...excludedStatuses)', {
         excludedStatuses: SUMMARY_EXCLUDED_STATUSES,

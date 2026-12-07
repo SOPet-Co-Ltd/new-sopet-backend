@@ -64,6 +64,14 @@ export function consumePriorPayouts(
   };
 }
 
+/** Per-order product for the shipping walk; must match payout product buckets (gross items − store promos). */
+export function netOrderSliceProduct(
+  grossItemSubtotal: number,
+  storePromotionDiscount: number,
+): number {
+  return Math.max(0, grossItemSubtotal - storePromotionDiscount);
+}
+
 /**
  * Shipping for orders that still have unpaid product (oldest orders treated as paid first).
  * Prevents leftover list shipping from already-paid-out orders (e.g. 11 × ฿50 = ฿550 with ฿0 product).

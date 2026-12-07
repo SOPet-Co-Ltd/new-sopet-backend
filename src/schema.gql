@@ -194,6 +194,8 @@ type AdminManualPayoutType {
 }
 
 type AdminOrder {
+  beamChargeId: String
+  beamTransactionUrl: String
   customer: AdminOrderCustomer
   order: OrderType!
   stores: [AdminOrderStore!]!
@@ -1225,6 +1227,7 @@ type OrderType {
   storeShippings: [OrderStoreShippingType!]!
   subtotal: Float!
   total: Float!
+  viewerStoreDiscountAmount: Float
 }
 
 type PaginationMeta {
@@ -1248,6 +1251,7 @@ type PaymentType {
   id: String!
   orderId: String!
   orderNumber: String
+  orderStatus: String
   paymentMethod: String!
   qrCodeImage: String
   qrCodeUrl: String
@@ -2496,6 +2500,7 @@ type UserProfile {
 
 input ValidatePromotionInput {
   code: String!
+  guestPhone: String
   lines: [ValidatePromotionLineInput!]
   shippingFee: Float
   storeId: String
@@ -2554,6 +2559,7 @@ type VendorCustomerDetailType {
   fullName: String
   id: String!
   insights: VendorCustomerStoreInsightsType!
+  isGuest: Boolean!
   isVerified: Boolean!
   lastLoginAt: DateTime
   phone: String!
@@ -2589,6 +2595,7 @@ type VendorCustomerType {
   email: String
   fullName: String
   id: String!
+  isGuest: Boolean!
   isVerified: Boolean!
   lastLoginAt: DateTime
   phone: String!

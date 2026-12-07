@@ -82,9 +82,11 @@ describe('ProductsService', () => {
       findOneOrFail: jest.fn(),
       find: jest.fn().mockResolvedValue([]),
       create: jest.fn((data: Record<string, unknown>) => data),
-      save: jest.fn((data: Record<string, unknown>) =>
-        Promise.resolve({ ...data, id: (data.id as string | undefined) ?? 'prod-1' }),
-      ),
+      save: jest.fn((data: Record<string, unknown>) => {
+        const saved = { ...data, id: (data.id as string | undefined) ?? 'prod-1' };
+        productRepository.findOne.mockResolvedValue(saved);
+        return Promise.resolve(saved);
+      }),
       createQueryBuilder: jest.fn(),
       softDelete: jest.fn(),
     };
@@ -230,14 +232,34 @@ describe('ProductsService', () => {
   });
 
   it('updates own product', async () => {
-    productRepository.findOne.mockResolvedValue({ ...product });
-    productRepository.save.mockImplementation((p: Record<string, unknown>) => p);
+    productRepository.findOne.mockResolvedValue({ ...product, basePrice: 299 });
 
     const result = await service.update('prod-1', 'user-1', {
       name: 'Premium Dog Food',
     });
 
     expect(result.name).toBe('Premium Dog Food');
+  });
+
+  it('syncs categoryRelation when categoryId changes on a loaded product', async () => {
+    const oldCategory = { id: 'cat-old', name: 'Old Category' };
+    const newCategory = { id: 'cat-new', name: 'New Category' };
+    productRepository.findOne.mockResolvedValue({
+      ...product,
+      categoryId: 'cat-old',
+      categoryRelation: oldCategory,
+    });
+    taxonomyService.getApprovedCategory.mockResolvedValue(newCategory);
+
+    await service.update('prod-1', 'user-1', { categoryId: 'cat-new' });
+
+    expect(productRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        categoryId: 'cat-new',
+        categoryRelation: newCategory,
+        category: 'New Category',
+      }),
+    );
   });
 
   it('preserves status when update omits status (undefined)', async () => {
@@ -841,6 +863,34 @@ describe('ProductsService', () => {
     ).rejects.toMatchObject({ response: { code: 'SKU_EXISTS' } });
   });
 
+  // iss-0079 — product price updates cannot persist 0 or a negative sell price.
+  // Compare-at is not a sell price and stays allowed.
+  it('rejects updating a product sell price to 0 or below', async () => {
+    productRepository.findOne.mockResolvedValue({ ...product, basePrice: 299 });
+
+    await expect(service.update('prod-1', 'user-1', { basePrice: 0 })).rejects.toMatchObject({
+      response: { code: 'INVALID_PRICE' },
+    });
+    await expect(service.update('prod-1', 'user-1', { basePrice: -5 })).rejects.toMatchObject({
+      response: { code: 'INVALID_PRICE' },
+    });
+    expect(productRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('still saves a compare-at price without changing a positive sell price', async () => {
+    productRepository.findOne.mockResolvedValue({
+      ...product,
+      basePrice: 299,
+      compareAtPrice: null,
+    });
+
+    await service.update('prod-1', 'user-1', { compareAtPrice: 399 });
+
+    expect(productRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ compareAtPrice: 399, basePrice: 299 }),
+    );
+  });
+
   it('adds variant to own product', async () => {
     productRepository.findOne.mockResolvedValue(product);
     variantRepository.findOne.mockResolvedValue(null);
@@ -854,6 +904,38 @@ describe('ProductsService', () => {
 
     expect(variant.id).toBe('var-1');
     expect(variantRepository.save).toHaveBeenCalled();
+  });
+
+  // iss-0079 — variant create rejects an effective sell price of 0, and still
+  // allows a 0 adjustment on top of a positive base price.
+  it('rejects adding a variant whose sell price is 0', async () => {
+    productRepository.findOne.mockResolvedValue({ ...product, basePrice: 0 });
+
+    await expect(
+      service.addVariant('prod-1', 'user-1', {
+        name: 'Free',
+        sku: 'SKU-FREE',
+        priceModifier: 0,
+        stockQuantity: 1,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'INVALID_PRICE' } });
+    expect(variantRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('allows a zero price adjustment when the base price stays positive', async () => {
+    productRepository.findOne.mockResolvedValue({ ...product, basePrice: 120 });
+    variantRepository.findOne.mockResolvedValue(null);
+
+    await service.addVariant('prod-1', 'user-1', {
+      name: 'Same price',
+      sku: 'SKU-SAME',
+      priceModifier: 0,
+      stockQuantity: 1,
+    });
+
+    expect(variantRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ priceAdjustment: 0 }),
+    );
   });
 
   it('finds product by slug', async () => {
@@ -1057,6 +1139,38 @@ describe('ProductsService', () => {
     });
   });
 
+  // iss-0079 — updating a variant must not persist an effective sell price of 0.
+  it('rejects a variant update that would make the sell price 0', async () => {
+    variantRepository.findOne.mockResolvedValue({
+      id: 'var-1',
+      product: { storeId: 'store-1', basePrice: 0 },
+      stockQuantity: 5,
+      priceAdjustment: 0,
+    });
+
+    await expect(
+      service.updateVariant('var-1', 'user-1', { priceModifier: 0 }),
+    ).rejects.toMatchObject({ response: { code: 'INVALID_PRICE' } });
+    expect(variantRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('allows a variant compare-at update while the sell price stays positive', async () => {
+    const variant = {
+      id: 'var-1',
+      product: { storeId: 'store-1', basePrice: 180 },
+      stockQuantity: 5,
+      priceAdjustment: 0,
+      compareAtPrice: null,
+    };
+    variantRepository.findOne.mockResolvedValue(variant);
+    variantRepository.save.mockImplementation((v: Record<string, unknown>) => v);
+
+    const result = await service.updateVariant('var-1', 'user-1', { compareAtPrice: 220 });
+
+    expect(result.compareAtPrice).toBe(220);
+    expect(result.priceAdjustment).toBe(0);
+  });
+
   it('updates variant for own product', async () => {
     const variant = {
       id: 'var-1',
@@ -1240,6 +1354,28 @@ describe('ProductsService', () => {
 
       expect(result.stockQuantity).toBe(20);
       expect(result.priceAdjustment).toBe(50);
+    });
+
+    // iss-0079 — public variant price updates reject 0, and still allow a positive
+    // price below the previous base (the adjustment may be negative).
+    it('rejects a public variant price of 0', async () => {
+      variantRepository.findOne.mockResolvedValue({
+        id: 'var-1',
+        productId: 'prod-1',
+        sku: 'SKU-1',
+        stockQuantity: 5,
+        priceAdjustment: 0,
+        product: { storeId: 'store-1', basePrice: 499 },
+      });
+
+      await expect(
+        service.updateVariantStockPriceForPublicApi('store-1', 'user-1', {
+          variantId: 'var-1',
+          productId: 'prod-1',
+          price: 0,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'INVALID_PRICE' } });
+      expect(variantRepository.save).not.toHaveBeenCalled();
     });
 
     it('updateVariantStockPriceForPublicApi allows price below basePrice', async () => {
@@ -1431,6 +1567,38 @@ describe('ProductsService', () => {
       expect(variantRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'var-dear', priceAdjustment: 190 }),
       );
+    });
+
+    // iss-0079 — syncing an absolute sell price of 0 or below must not rewrite basePrice.
+    it('rejects syncing a variant price of 0 or below', async () => {
+      variantRepository.find.mockResolvedValue([keepVariant]);
+
+      await expect(
+        service.syncVariants('prod-1', 'user-1', [
+          {
+            id: keepVariant.id,
+            sku: keepVariant.sku,
+            stockQuantity: 5,
+            price: 0,
+            attributes: { Size: '1kg' },
+          },
+        ]),
+      ).rejects.toMatchObject({ response: { code: 'INVALID_PRICE' } });
+
+      await expect(
+        service.syncVariants('prod-1', 'user-1', [
+          {
+            id: keepVariant.id,
+            sku: keepVariant.sku,
+            stockQuantity: 5,
+            price: -20,
+            attributes: { Size: '1kg' },
+          },
+        ]),
+      ).rejects.toMatchObject({ response: { code: 'INVALID_PRICE' } });
+
+      expect(productRepository.save).not.toHaveBeenCalled();
+      expect(variantRepository.save).not.toHaveBeenCalled();
     });
 
     it('retires syncVariants removal when order_items exist', async () => {
@@ -1692,6 +1860,18 @@ describe('ProductsService', () => {
           variantItems: [{ sku: 'A', stock: 1, price: 10, options: {} }],
         }),
       ).rejects.toMatchObject({ response: { code: 'VARIANTS_REQUIRED' } });
+    });
+
+    // iss-0079 — creating a product with variant prices rejects 0 and negative amounts.
+    it('rejects a variant item priced at 0', async () => {
+      await expect(
+        service.createWithVariants('user-1', 'store-1', {
+          name: 'Cat Food',
+          variants: [{ name: 'Flavour', values: ['Chicken'] }],
+          variantItems: [{ sku: 'FREE', stock: 1, price: 0, options: { Flavour: 'Chicken' } }],
+        }),
+      ).rejects.toMatchObject({ response: { code: 'INVALID_PRICE' } });
+      expect(productRepository.save).not.toHaveBeenCalled();
     });
 
     it('rejects when no variant items are provided', async () => {

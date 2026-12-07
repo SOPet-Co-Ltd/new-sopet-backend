@@ -115,6 +115,82 @@ describe('CustomersService', () => {
         NotFoundException,
       );
     });
+
+    it('returns a guest buyer who ordered from the store', async () => {
+      customerRepo.query.mockResolvedValue([
+        {
+          phone: '0811111111',
+          fullName: 'Guest Buyer',
+          email: 'guest@example.com',
+          createdAt: '2026-02-01T00:00:00.000Z',
+        },
+      ]);
+
+      const result = await service.findByIdForVendor('store-1', 'guest:0811111111');
+
+      expect(customerRepo.query).toHaveBeenCalledWith(
+        expect.stringContaining('oi.store_id = $1::uuid'),
+        ['store-1', '0811111111'],
+      );
+      expect(result).toMatchObject({
+        id: 'guest:0811111111',
+        phone: '0811111111',
+        fullName: 'Guest Buyer',
+        isGuest: true,
+      });
+    });
+
+    it('throws NotFound when the guest has no order from the store', async () => {
+      customerRepo.query.mockResolvedValue([]);
+
+      await expect(service.findByIdForVendor('store-1', 'guest:0899999999')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('accepts a percent-encoded guest id without querying customers by uuid', async () => {
+      customerRepo.query.mockResolvedValue([
+        {
+          phone: '0811111111',
+          fullName: 'Guest Buyer',
+          email: null,
+          createdAt: '2026-02-01T00:00:00.000Z',
+        },
+      ]);
+
+      const result = await service.findByIdForVendor('store-1', 'guest%3A0811111111');
+
+      expect(customerRepo.findOne).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        id: 'guest:0811111111',
+        phone: '0811111111',
+        isGuest: true,
+      });
+    });
+  });
+
+  describe('findByIdForAdmin guest buyers', () => {
+    it('returns a guest profile from orders without a uuid lookup', async () => {
+      customerRepo.query.mockResolvedValue([
+        {
+          phone: '0811111111',
+          fullName: 'Guest Buyer',
+          email: 'guest@example.com',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-02-01T00:00:00.000Z',
+        },
+      ]);
+
+      const result = await service.findByIdForAdmin('guest:0811111111');
+
+      expect(customerRepo.findOne).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        id: 'guest:0811111111',
+        phone: '0811111111',
+        isGuest: true,
+        isActive: true,
+      });
+    });
   });
 
   describe('setActive', () => {
@@ -125,6 +201,13 @@ describe('CustomersService', () => {
       const result = await service.setActive('cust-1', false);
       expect(result.isActive).toBe(false);
       expect(customerRepo.save).toHaveBeenCalled();
+    });
+
+    it('rejects guest buyer ids', async () => {
+      await expect(service.setActive('guest:0811111111', false)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(customerRepo.findOne).not.toHaveBeenCalled();
     });
   });
 
@@ -206,7 +289,8 @@ describe('CustomersService', () => {
         andWhere: jest.fn().mockReturnThis(),
         getRawOne: jest.fn().mockResolvedValue({
           orderCount: '2',
-          totalSpent: '1500.50',
+          totalSpent: '1400.50',
+          aovBase: '1500.50',
           lastOrderAt: new Date('2026-01-15T10:00:00Z'),
         }),
       };
@@ -233,7 +317,7 @@ describe('CustomersService', () => {
 
       const result = await service.getInsightsForAdmin('cust-1');
 
-      expect(result.totalSpent).toBe(1500.5);
+      expect(result.totalSpent).toBe(1400.5);
       expect(result.orderCount).toBe(2);
       expect(result.averageOrderValue).toBe(750.25);
       expect(result.addressCount).toBe(3);
@@ -249,12 +333,58 @@ describe('CustomersService', () => {
         }),
       );
       expect(findArgs).not.toHaveProperty('take');
+      expect(statsQb.addSelect).toHaveBeenCalledWith(
+        'COALESCE(SUM(order.subtotal + order.shippingFee), 0)',
+        'aovBase',
+      );
     });
 
     it('throws NotFound when customer does not exist', async () => {
       customerRepo.findOne.mockResolvedValue(null);
 
       await expect(service.getInsightsForAdmin('cust-missing')).rejects.toThrow(NotFoundException);
+    });
+
+    it('loads guest platform insights by guest phone, not customer uuid', async () => {
+      customerRepo.query.mockResolvedValue([
+        {
+          phone: '0811111111',
+          fullName: 'Guest Buyer',
+          email: null,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-02-01T00:00:00.000Z',
+        },
+      ]);
+
+      const statsQb = {
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getRawOne: jest.fn().mockResolvedValue({
+          orderCount: '1',
+          totalSpent: '500',
+          lastOrderAt: new Date('2026-01-15T10:00:00Z'),
+        }),
+      };
+      const recentQb = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([]),
+      };
+      orderRepo.createQueryBuilder.mockReturnValueOnce(statsQb).mockReturnValueOnce(recentQb);
+
+      const result = await service.getInsightsForAdmin('guest:0811111111');
+
+      expect(statsQb.where).toHaveBeenCalledWith('order.customer_id IS NULL');
+      expect(recentQb.where).toHaveBeenCalledWith('order.customer_id IS NULL');
+      expect(savedAddressRepo.count).not.toHaveBeenCalled();
+      expect(favoriteRepo.count).not.toHaveBeenCalled();
+      expect(result.addressCount).toBe(0);
+      expect(result.favoriteCount).toBe(0);
+      expect(result.orderCount).toBe(1);
     });
   });
 
@@ -487,21 +617,55 @@ describe('CustomersService', () => {
       });
     });
 
-    it('clamps vendor customer limit to 100', async () => {
-      const qb = {
-        where: jest.fn().mockReturnThis(),
-        andWhere: jest.fn().mockReturnThis(),
-        orderBy: jest.fn().mockReturnThis(),
-        skip: jest.fn().mockReturnThis(),
-        take: jest.fn().mockReturnThis(),
-        getManyAndCount: jest.fn().mockResolvedValue([[{ id: 'cust-1' }], 10]),
-      };
-      customerRepo.createQueryBuilder.mockReturnValue(qb);
+    it('clamps vendor customer limit to 100 and keeps the list scoped to the store', async () => {
+      mockListQuery(10, [
+        {
+          id: 'cust-1',
+          phone: '0812345678',
+          fullName: 'Ann',
+          email: null,
+          isVerified: true,
+          lastLoginAt: null,
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          isGuest: false,
+        },
+      ]);
 
       const result = await service.findForVendorStore('store-1', 1, 1000, 'ann');
 
-      expect(qb.take).toHaveBeenCalledWith(100);
+      const listCall = listQueryCall();
+      expect(listCall?.[1]).toEqual(['store-1', '%ann%', 100, 0]);
+      expect(listCall?.[0]).toContain('oi.store_id = $1::uuid');
+      expect(listCall?.[0]).toContain("'guest:'");
       expect(result.pagination.limit).toBe(100);
+      expect(result.items[0]).toMatchObject({ id: 'cust-1', isGuest: false });
+    });
+
+    it('maps unmatched guest buyers who ordered from the store', async () => {
+      mockListQuery(1, [
+        {
+          id: 'guest:0811111111',
+          phone: '0811111111',
+          fullName: 'Guest Buyer',
+          email: 'guest@example.com',
+          isVerified: false,
+          lastLoginAt: null,
+          createdAt: '2026-02-01T00:00:00.000Z',
+          isGuest: true,
+        },
+      ]);
+
+      const result = await service.findForVendorStore('store-1', 1, 20);
+
+      const listCall = listQueryCall();
+      expect(listCall?.[1]).toEqual(['store-1', null, 20, 0]);
+      expect(listCall?.[0]).toContain('o.customer_id IS NULL');
+      expect(result.items[0]).toMatchObject({
+        id: 'guest:0811111111',
+        fullName: 'Guest Buyer',
+        isGuest: true,
+        createdAt: new Date('2026-02-01T00:00:00.000Z'),
+      });
     });
   });
 });

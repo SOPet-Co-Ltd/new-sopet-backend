@@ -27,12 +27,16 @@ import { StoresService } from '../stores/stores.service';
 import { ShippingOptionsService } from '../stores/shipping-options.service';
 import { TaxonomyService } from '../taxonomy/taxonomy.service';
 import { Tag } from '../../database/entities/tag.entity';
+import { Category } from '../../database/entities/category.entity';
+import { PetType } from '../../database/entities/pet-type.entity';
+import { Brand } from '../../database/entities/brand.entity';
 import {
   formatPublishChecklistMessage,
   getProductPublishChecklist,
   ProductPublishChecklist,
 } from './product-publish.validation';
 import { payablePriceSortExpression } from './payable-price-sort';
+import { assertPositiveSellPrice } from './sell-price';
 import { SearchService } from '../search/search.service';
 import { SearchEmbeddingQueueService } from '../search/embedding/search-embedding-queue.service';
 import { StorageService } from '../storage/storage.service';
@@ -189,10 +193,13 @@ export class ProductsService {
   }): Promise<{
     category: string | null | undefined;
     categoryId: string | null | undefined;
+    categoryRelation: Category | null | undefined;
     tags: string[] | undefined;
     taxonomyTags: Tag[] | undefined;
     petTypeId: string | null | undefined;
+    petTypeRelation: PetType | null | undefined;
     brandId: string | null | undefined;
+    brandRelation: Brand | null | undefined;
   }> {
     const hasCategoryId = input.categoryId !== undefined;
     const hasTagIds = input.tagIds !== undefined;
@@ -203,27 +210,35 @@ export class ProductsService {
       return {
         category: input.category,
         categoryId: undefined,
+        categoryRelation: undefined,
         tags: input.tags,
         taxonomyTags: undefined,
         petTypeId: undefined,
+        petTypeRelation: undefined,
         brandId: undefined,
+        brandRelation: undefined,
       };
     }
 
     let category = input.category;
     let categoryId: string | null | undefined = input.categoryId ?? null;
+    let categoryRelation: Category | null | undefined;
     let tags = input.tags;
     let taxonomyTags: Tag[] | undefined;
     let petTypeId: string | null | undefined = input.petTypeId ?? null;
+    let petTypeRelation: PetType | null | undefined;
     let brandId: string | null | undefined = input.brandId ?? null;
+    let brandRelation: Brand | null | undefined;
 
     if (hasCategoryId) {
       if (input.categoryId) {
         const resolvedCategory = await this.taxonomyService.getApprovedCategory(input.categoryId);
         categoryId = resolvedCategory.id;
         category = resolvedCategory.name;
+        categoryRelation = resolvedCategory;
       } else {
         categoryId = null;
+        categoryRelation = null;
       }
     }
 
@@ -236,8 +251,10 @@ export class ProductsService {
       if (input.petTypeId) {
         const resolvedPetType = await this.taxonomyService.getApprovedPetType(input.petTypeId);
         petTypeId = resolvedPetType.id;
+        petTypeRelation = resolvedPetType;
       } else {
         petTypeId = null;
+        petTypeRelation = null;
       }
     }
 
@@ -245,12 +262,24 @@ export class ProductsService {
       if (input.brandId) {
         const resolvedBrand = await this.taxonomyService.getApprovedBrand(input.brandId);
         brandId = resolvedBrand.id;
+        brandRelation = resolvedBrand;
       } else {
         brandId = null;
+        brandRelation = null;
       }
     }
 
-    return { category, categoryId, tags, taxonomyTags, petTypeId, brandId };
+    return {
+      category,
+      categoryId,
+      categoryRelation,
+      tags,
+      taxonomyTags,
+      petTypeId,
+      petTypeRelation,
+      brandId,
+      brandRelation,
+    };
   }
 
   // Create product
@@ -367,6 +396,10 @@ export class ProductsService {
         code: 'VARIANT_ITEMS_REQUIRED',
         message: 'At least one variant item is required',
       });
+    }
+
+    for (const item of items) {
+      assertPositiveSellPrice(Number(item.price));
     }
 
     const skus = new Set<string>();
@@ -1304,6 +1337,11 @@ export class ProductsService {
 
     await this.assertStoreAccess(userId, product.storeId, 'update products', true, role);
 
+    // iss-0079 — a stored sell price of 0 is not a compare-at or a later campaign discount.
+    if (updateProductDto.basePrice !== undefined) {
+      assertPositiveSellPrice(Number(updateProductDto.basePrice));
+    }
+
     const { categoryId, tagIds, petTypeId, brandId, category, tags, ...rest } = updateProductDto;
     const taxonomy = await this.resolveTaxonomyFields({
       category,
@@ -1331,6 +1369,9 @@ export class ProductsService {
     if (taxonomy.categoryId !== undefined) {
       product.categoryId = taxonomy.categoryId;
     }
+    if (taxonomy.categoryRelation !== undefined) {
+      product.categoryRelation = taxonomy.categoryRelation;
+    }
     if (taxonomy.tags !== undefined) {
       product.tags = taxonomy.tags;
     }
@@ -1340,8 +1381,14 @@ export class ProductsService {
     if (taxonomy.petTypeId !== undefined) {
       product.petTypeId = taxonomy.petTypeId;
     }
+    if (taxonomy.petTypeRelation !== undefined) {
+      product.petTypeRelation = taxonomy.petTypeRelation;
+    }
     if (taxonomy.brandId !== undefined) {
       product.brandId = taxonomy.brandId;
+    }
+    if (taxonomy.brandRelation !== undefined) {
+      product.brandRelation = taxonomy.brandRelation;
     }
 
     const saved = await this.productRepository.save(product);
@@ -1350,7 +1397,7 @@ export class ProductsService {
       await this.enqueueEmbeddingIfPublished(saved);
     }
 
-    return saved;
+    return this.findOne(saved.id);
   }
 
   // Delete product (soft delete)
@@ -1404,6 +1451,10 @@ export class ProductsService {
     const product = await this.findOne(productId);
 
     await this.assertStoreAccess(userId, product.storeId, 'manage product variants', true, role);
+
+    const effectivePrice =
+      Number(product.basePrice ?? 0) + Number(createVariantDto.priceModifier ?? 0);
+    assertPositiveSellPrice(effectivePrice);
 
     // Check SKU uniqueness
     const existingVariant = await this.variantRepository.findOne({
@@ -1469,6 +1520,7 @@ export class ProductsService {
       variant.stockQuantity = stockQuantity;
     }
     if (priceModifier !== undefined) {
+      assertPositiveSellPrice(Number(variant.product.basePrice ?? 0) + Number(priceModifier));
       variant.priceAdjustment = priceModifier;
     }
     if (compareAtPrice !== undefined) {
@@ -1617,6 +1669,7 @@ export class ProductsService {
       variant.stockQuantity = input.stock;
     }
     if (input.price !== undefined) {
+      assertPositiveSellPrice(Number(input.price));
       const basePrice = Number(variant.product.basePrice ?? 0);
       variant.priceAdjustment = input.price - basePrice;
     }
@@ -1767,6 +1820,9 @@ export class ProductsService {
     let syncBasePrice = Number(product.basePrice ?? 0);
 
     if (useAbsolutePrices) {
+      for (const price of absolutePrices) {
+        assertPositiveSellPrice(price);
+      }
       syncBasePrice = Math.min(...absolutePrices);
       if (Number(product.basePrice) !== syncBasePrice) {
         product.basePrice = syncBasePrice;
@@ -1791,6 +1847,9 @@ export class ProductsService {
       const priceAdjustment = useAbsolutePrices
         ? Number(item.price) - syncBasePrice
         : (item.priceModifier ?? 0);
+      if (!useAbsolutePrices) {
+        assertPositiveSellPrice(syncBasePrice + priceAdjustment);
+      }
 
       let variant: ProductVariant | undefined = item.id
         ? allVariants.find((existing) => existing.id === item.id)

@@ -148,9 +148,19 @@ export class AuthService {
     });
 
     if (recentAttempts >= OTP_MAX_REQUESTS_PER_WINDOW) {
+      const windowStart = new Date(Date.now() - OTP_TTL_MS);
+      const oldestInWindow = await this.otpRepository.findOne({
+        where: { phone, createdAt: MoreThan(windowStart) },
+        order: { createdAt: 'ASC' },
+      });
+      const windowEndsAt = oldestInWindow
+        ? new Date(oldestInWindow.createdAt).getTime() + OTP_TTL_MS
+        : Date.now() + OTP_TTL_MS;
+      const retryAfterSeconds = Math.max(1, Math.ceil((windowEndsAt - Date.now()) / 1000));
       throw new BadRequestException({
         code: 'TOO_MANY_ATTEMPTS',
         message: 'Too many OTP requests. Please try again in 5 minutes.',
+        details: { retryAfterSeconds },
       });
     }
 
@@ -199,8 +209,8 @@ export class AuthService {
 
     if (!otp || this.isOtpExpired(otp.expiresAt)) {
       throw new UnauthorizedException({
-        code: 'INVALID_OTP',
-        message: 'Invalid or expired OTP code',
+        code: 'OTP_EXPIRED',
+        message: 'OTP expired',
       });
     }
 
@@ -213,7 +223,7 @@ export class AuthService {
       await this.otpRepository.save(otp);
       throw new UnauthorizedException({
         code: 'INVALID_OTP',
-        message: 'Invalid or expired OTP code',
+        message: 'Invalid OTP code',
       });
     }
 

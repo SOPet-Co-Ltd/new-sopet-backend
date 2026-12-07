@@ -20,6 +20,7 @@ import { DashboardEventsService } from '../dashboard-events/dashboard-events.ser
 import { DashboardActivityKind } from '../dashboard-events/dashboard-activity.constants';
 import { PaymentEventsService } from './payment-events.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { releaseOrderPromotionUsages } from '../promotions/release-order-promotion-usages.util';
 import { PayoutsService } from '../payouts/payouts.service';
 import { StoresService } from '../stores/stores.service';
 import { UsersService } from '../users/users.service';
@@ -78,7 +79,7 @@ type SaveCardPayload = {
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
 
-  /** In-memory throttle for reconcile-on-read Beam GET charge (storefront polls ~2s). */
+  /** In-memory throttle for reconcile-on-read Beam GET charge (storefront polls ~5s). */
   private static readonly RECONCILE_MIN_INTERVAL_MS = 5_000;
   private readonly lastBeamReconcileAtByPaymentId = new Map<string, number>();
 
@@ -232,6 +233,7 @@ export class PaymentsService {
       await manager.save(order);
 
       await this.inventoryService.restoreOrderStock(order.id, manager, restoreReason);
+      await releaseOrderPromotionUsages(manager, order.id);
     });
 
     for (const payment of paymentsToFail) {
@@ -887,6 +889,12 @@ export class PaymentsService {
           throw new BadRequestException({
             code: 'INVALID_ORDER_TOTAL',
             message: 'Order total is invalid',
+          });
+        }
+        if (Math.round(orderAmount * 100) === 0) {
+          throw new BadRequestException({
+            code: 'ZERO_AMOUNT_NOT_CHARGEABLE',
+            message: 'Order total is zero and cannot be charged via online payment',
           });
         }
 

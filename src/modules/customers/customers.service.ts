@@ -132,6 +132,126 @@ function adminCustomerPeopleSql(): string {
   `;
 }
 
+export type VendorCustomerListItem = {
+  id: string;
+  phone: string;
+  fullName: string | null;
+  email: string | null;
+  isVerified: boolean;
+  lastLoginAt: Date | null;
+  createdAt: Date;
+  isGuest: boolean;
+};
+
+type VendorCustomerListRow = {
+  id: string;
+  phone: string;
+  fullName: string | null;
+  email: string | null;
+  isVerified: boolean;
+  lastLoginAt: Date | string | null;
+  createdAt: Date | string;
+  isGuest: boolean;
+};
+
+function mapVendorCustomerListRow(row: VendorCustomerListRow): VendorCustomerListItem {
+  return {
+    id: row.id,
+    phone: row.phone,
+    fullName: row.fullName,
+    email: row.email,
+    isVerified: row.isVerified,
+    lastLoginAt: asDate(row.lastLoginAt),
+    createdAt: asDate(row.createdAt) ?? new Date(0),
+    isGuest: row.isGuest,
+  };
+}
+
+/** Store buyers: accounts, plus guest phones that do not already belong to an account. */
+function vendorCustomerPeopleSql(): string {
+  const phoneKey = normalizedGuestPhoneSql('o.guest_phone');
+  return `
+    SELECT
+      c.id::text AS id,
+      c.phone,
+      c.full_name,
+      c.email,
+      c.is_verified,
+      c.last_login_at,
+      c.created_at,
+      false AS is_guest
+    FROM customers c
+    WHERE c.deleted_at IS NULL
+      AND EXISTS (
+        SELECT 1
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        WHERE oi.store_id = $1::uuid
+          AND (
+            o.customer_id = c.id
+            OR (
+              o.customer_id IS NULL
+              AND ${guestPhoneMatchesCustomerSql(phoneKey, 'c')}
+            )
+          )
+      )
+    UNION ALL
+    SELECT
+      'guest:' || g.phone_key AS id,
+      g.phone_key AS phone,
+      (ARRAY_AGG(g.guest_name ORDER BY g.created_at DESC) FILTER (WHERE g.guest_name IS NOT NULL))[1] AS full_name,
+      (ARRAY_AGG(g.guest_email ORDER BY g.created_at DESC) FILTER (WHERE g.guest_email IS NOT NULL))[1] AS email,
+      false AS is_verified,
+      NULL::timestamp AS last_login_at,
+      MIN(g.created_at) AS created_at,
+      true AS is_guest
+    FROM (
+      SELECT
+        ${phoneKey} AS phone_key,
+        NULLIF(BTRIM(o.guest_name), '') AS guest_name,
+        NULLIF(BTRIM(o.guest_email), '') AS guest_email,
+        o.created_at
+      FROM orders o
+      INNER JOIN order_items oi ON oi.order_id = o.id
+      WHERE oi.store_id = $1::uuid
+        AND o.customer_id IS NULL
+        AND ${phoneKey} IS NOT NULL
+    ) g
+    WHERE NOT EXISTS (
+      SELECT 1 FROM customers c
+      WHERE ${guestPhoneMatchesCustomerSql('g.phone_key')}
+    )
+    GROUP BY g.phone_key
+  `;
+}
+
+function decodeCustomerId(id: string): string {
+  if (!id.includes('%')) {
+    return id;
+  }
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
+}
+
+function isGuestCustomerId(id: string): boolean {
+  const decoded = decodeCustomerId(id);
+  return decoded.startsWith('guest:') && decoded.length > 'guest:'.length;
+}
+
+function assertRegisteredCustomerId(id: string): string {
+  const decoded = decodeCustomerId(id);
+  if (isGuestCustomerId(decoded)) {
+    throw new BadRequestException({
+      code: 'BAD_REQUEST',
+      message: 'Guest buyers cannot be modified',
+    });
+  }
+  return decoded;
+}
+
 export type AdminCustomerListItem = {
   id: string;
   phone: string;
@@ -260,9 +380,14 @@ export class CustomersService {
     };
   }
 
-  async findByIdForAdmin(id: string): Promise<Customer> {
+  async findByIdForAdmin(id: string): Promise<Customer & { isGuest?: boolean }> {
+    const decoded = decodeCustomerId(id);
+    if (isGuestCustomerId(decoded)) {
+      return this.findGuestBuyerForAdmin(decoded.slice('guest:'.length));
+    }
+
     const customer = await this.customerRepository.findOne({
-      where: { id },
+      where: { id: decoded },
     });
     if (!customer) {
       throw new NotFoundException({
@@ -273,29 +398,103 @@ export class CustomersService {
     return customer;
   }
 
+  /** Ensures the id refers to a persisted customer account (not a synthetic guest buyer). */
+  async requireRegisteredCustomer(id: string): Promise<Customer> {
+    const customerId = assertRegisteredCustomerId(id);
+    const customer = await this.customerRepository.findOne({ where: { id: customerId } });
+    if (!customer) {
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
+    }
+    return customer;
+  }
+
+  private async findGuestBuyerForAdmin(phone: string): Promise<Customer & { isGuest: true }> {
+    const phoneKey = normalizeThaiPhoneToLocal(phone);
+    const phoneExpr = normalizedGuestPhoneSql('o.guest_phone');
+    const rows: Array<{
+      phone: string;
+      fullName: string | null;
+      email: string | null;
+      createdAt: Date | string;
+      updatedAt: Date | string;
+    }> = await this.customerRepository.query(
+      `SELECT
+         ${phoneExpr} AS phone,
+         (ARRAY_AGG(NULLIF(BTRIM(o.guest_name), '') ORDER BY o.created_at DESC)
+           FILTER (WHERE NULLIF(BTRIM(o.guest_name), '') IS NOT NULL))[1] AS "fullName",
+         (ARRAY_AGG(NULLIF(BTRIM(o.guest_email), '') ORDER BY o.created_at DESC)
+           FILTER (WHERE NULLIF(BTRIM(o.guest_email), '') IS NOT NULL))[1] AS email,
+         MIN(o.created_at) AS "createdAt",
+         MAX(o.created_at) AS "updatedAt"
+       FROM orders o
+       WHERE o.customer_id IS NULL
+         AND ${phoneExpr} = $1
+       GROUP BY ${phoneExpr}`,
+      [phoneKey],
+    );
+    const row = rows[0];
+    if (!row?.phone) {
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
+    }
+
+    const createdAt = asDate(row.createdAt) ?? new Date(0);
+    const updatedAt = asDate(row.updatedAt) ?? createdAt;
+    return {
+      id: `guest:${row.phone}`,
+      phone: row.phone,
+      fullName: row.fullName,
+      email: row.email,
+      dateOfBirth: null,
+      isVerified: false,
+      isActive: true,
+      lastLoginAt: null,
+      createdAt,
+      updatedAt,
+      isGuest: true,
+    } as Customer & { isGuest: true };
+  }
+
   async getInsightsForAdmin(customerId: string): Promise<AdminCustomerInsightsResult> {
-    await this.findByIdForAdmin(customerId);
+    const decoded = decodeCustomerId(customerId);
+    const customer = await this.findByIdForAdmin(decoded);
+
+    if (customer.isGuest) {
+      return this.getGuestInsightsForAdmin(customer.phone);
+    }
 
     const statsResult = await this.orderRepository
       .createQueryBuilder('order')
       .select('COUNT(order.id)', 'orderCount')
       .addSelect('COALESCE(SUM(order.total), 0)', 'totalSpent')
+      .addSelect('COALESCE(SUM(order.subtotal + order.shippingFee), 0)', 'aovBase')
       .addSelect('MAX(order.createdAt)', 'lastOrderAt')
-      .where('order.customerId = :customerId', { customerId })
+      .where('order.customerId = :customerId', { customerId: decoded })
       .andWhere('order.status NOT IN (:...excludedStatuses)', {
         excludedStatuses: CUSTOMER_SPEND_EXCLUDED_STATUSES,
       })
-      .getRawOne<{ orderCount: string; totalSpent: string; lastOrderAt: Date | null }>();
+      .getRawOne<{
+        orderCount: string;
+        totalSpent: string;
+        aovBase: string;
+        lastOrderAt: Date | null;
+      }>();
 
     const orderCount = Number(statsResult?.orderCount ?? 0);
     const totalSpent = Number(statsResult?.totalSpent ?? 0);
-    const averageOrderValue = orderCount > 0 ? totalSpent / orderCount : 0;
+    const aovBase = Number(statsResult?.aovBase ?? 0);
+    const averageOrderValue = orderCount > 0 ? aovBase / orderCount : 0;
 
     const [addressCount, favoriteCount, recentOrders] = await Promise.all([
-      this.savedAddressRepository.count({ where: { customerId } }),
-      this.favoriteRepository.count({ where: { customerId } }),
+      this.savedAddressRepository.count({ where: { customerId: decoded } }),
+      this.favoriteRepository.count({ where: { customerId: decoded } }),
       this.orderRepository.find({
-        where: { customerId },
+        where: { customerId: decoded },
         relations: ['items'],
         order: { createdAt: 'DESC' },
       }),
@@ -324,8 +523,83 @@ export class CustomersService {
     };
   }
 
+  private async getGuestInsightsForAdmin(phone: string): Promise<AdminCustomerInsightsResult> {
+    const phoneVariants = guestPhoneLookupValues(normalizeThaiPhoneToLocal(phone));
+    if (phoneVariants.length === 0) {
+      return {
+        totalSpent: 0,
+        orderCount: 0,
+        averageOrderValue: 0,
+        lastOrderAt: null,
+        addressCount: 0,
+        favoriteCount: 0,
+        recentOrders: [],
+      };
+    }
+
+    const statsResult = await this.orderRepository
+      .createQueryBuilder('order')
+      .select('COUNT(order.id)', 'orderCount')
+      .addSelect('COALESCE(SUM(order.total), 0)', 'totalSpent')
+      .addSelect('COALESCE(SUM(order.subtotal + order.shippingFee), 0)', 'aovBase')
+      .addSelect('MAX(order.createdAt)', 'lastOrderAt')
+      .where('order.customer_id IS NULL')
+      .andWhere('order.guest_phone IN (:...phoneVariants)', { phoneVariants })
+      .andWhere('order.status NOT IN (:...excludedStatuses)', {
+        excludedStatuses: CUSTOMER_SPEND_EXCLUDED_STATUSES,
+      })
+      .getRawOne<{
+        orderCount: string;
+        totalSpent: string;
+        aovBase: string;
+        lastOrderAt: Date | null;
+      }>();
+
+    const orderCount = Number(statsResult?.orderCount ?? 0);
+    const totalSpent = Number(statsResult?.totalSpent ?? 0);
+    const aovBase = Number(statsResult?.aovBase ?? 0);
+    const averageOrderValue = orderCount > 0 ? aovBase / orderCount : 0;
+
+    const recentOrders = await this.orderRepository
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.items', 'items')
+      .where('order.customer_id IS NULL')
+      .andWhere('order.guest_phone IN (:...phoneVariants)', { phoneVariants })
+      .orderBy('order.createdAt', 'DESC')
+      .getMany();
+
+    return {
+      totalSpent,
+      orderCount,
+      averageOrderValue,
+      lastOrderAt: statsResult?.lastOrderAt ?? null,
+      addressCount: 0,
+      favoriteCount: 0,
+      recentOrders: recentOrders.map((order) => ({
+        id: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        total: Number(order.total),
+        createdAt: order.createdAt,
+        items: (order.items ?? []).map((item) => ({
+          productName: item.productName,
+          quantity: item.quantity,
+          unitPrice: Number(item.unitPrice),
+          subtotal: Number(item.subtotal),
+        })),
+      })),
+    };
+  }
+
   async updateAsAdmin(input: UpdateCustomerAsAdminInput): Promise<Customer> {
-    const customer = await this.findByIdForAdmin(input.id);
+    const customerId = assertRegisteredCustomerId(input.id);
+    const customer = await this.customerRepository.findOne({ where: { id: customerId } });
+    if (!customer) {
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
+    }
     const oldPhone = customer.phone;
     let phoneChanged = false;
 
@@ -369,13 +643,27 @@ export class CustomersService {
   }
 
   async setActive(id: string, isActive: boolean): Promise<Customer> {
-    const customer = await this.findByIdForAdmin(id);
+    const customerId = assertRegisteredCustomerId(id);
+    const customer = await this.customerRepository.findOne({ where: { id: customerId } });
+    if (!customer) {
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
+    }
     customer.isActive = isActive;
     return this.customerRepository.save(customer);
   }
 
   async verifyPhoneAsAdmin(id: string): Promise<Customer> {
-    const customer = await this.findByIdForAdmin(id);
+    const customerId = assertRegisteredCustomerId(id);
+    const customer = await this.customerRepository.findOne({ where: { id: customerId } });
+    if (!customer) {
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
+    }
     if (customer.isVerified) {
       throw new BadRequestException({
         code: 'PHONE_ALREADY_VERIFIED',
@@ -386,55 +674,47 @@ export class CustomersService {
     return this.customerRepository.save(customer);
   }
 
-  private storePurchaserExistsClause(): string {
-    return `EXISTS (
-      SELECT 1
-      FROM order_items oi
-      INNER JOIN orders o ON o.id = oi.order_id
-      WHERE oi.store_id = :storeId
-        AND (
-          o.customer_id = customer.id
-          OR (
-            o.customer_id IS NULL
-            AND o.guest_phone IS NOT NULL
-            AND (
-              customer.phone = o.guest_phone
-              OR customer.phone = CONCAT('+66', SUBSTRING(o.guest_phone FROM 2))
-              OR o.guest_phone = CONCAT('+66', SUBSTRING(customer.phone FROM 2))
-            )
-          )
-        )
-    )`;
-  }
-
   async findForVendorStore(
     storeId: string,
     page: number,
     limit: number,
     search?: string,
-  ): Promise<PaginatedResponse<Customer>> {
+  ): Promise<PaginatedResponse<VendorCustomerListItem>> {
     const clamped = clampCustomerList(page, limit);
+    const trimmed = search?.trim();
+    const searchPattern = trimmed ? `%${trimmed}%` : null;
+    const peopleSql = vendorCustomerPeopleSql();
+    const searchSql = `(
+      $2::text IS NULL
+      OR phone ILIKE $2
+      OR full_name ILIKE $2
+      OR email ILIKE $2
+    )`;
 
-    const qb = this.customerRepository
-      .createQueryBuilder('customer')
-      .where('customer.deleted_at IS NULL')
-      .andWhere(this.storePurchaserExistsClause(), { storeId });
+    const countRows: Array<{ count: string }> = await this.customerRepository.query(
+      `SELECT COUNT(*)::text AS count FROM (${peopleSql}) people WHERE ${searchSql}`,
+      [storeId, searchPattern],
+    );
+    const rows: VendorCustomerListRow[] = await this.customerRepository.query(
+      `SELECT
+         id,
+         phone,
+         full_name AS "fullName",
+         email,
+         is_verified AS "isVerified",
+         last_login_at AS "lastLoginAt",
+         created_at AS "createdAt",
+         is_guest AS "isGuest"
+       FROM (${peopleSql}) people
+       WHERE ${searchSql}
+       ORDER BY created_at DESC, id ASC
+       LIMIT $3 OFFSET $4`,
+      [storeId, searchPattern, clamped.limit, clamped.skip],
+    );
 
-    if (search?.trim()) {
-      qb.andWhere(
-        '(customer.phone ILIKE :search OR customer.full_name ILIKE :search OR customer.email ILIKE :search)',
-        { search: `%${search.trim()}%` },
-      );
-    }
-
-    const [items, total] = await qb
-      .orderBy('customer.created_at', 'DESC')
-      .skip(clamped.skip)
-      .take(clamped.limit)
-      .getManyAndCount();
-
+    const total = Number(countRows[0]?.count ?? 0);
     return {
-      items,
+      items: rows.map(mapVendorCustomerListRow),
       pagination: {
         page: clamped.page,
         limit: clamped.limit,
@@ -444,9 +724,14 @@ export class CustomersService {
     };
   }
 
-  async findByIdForVendor(storeId: string, customerId: string): Promise<Customer> {
+  async findByIdForVendor(storeId: string, customerId: string): Promise<VendorCustomerListItem> {
+    const decoded = decodeCustomerId(customerId);
+    if (isGuestCustomerId(decoded)) {
+      return this.findGuestBuyerForStore(storeId, decoded.slice('guest:'.length));
+    }
+
     const customer = await this.customerRepository.findOne({
-      where: { id: customerId },
+      where: { id: decoded },
     });
     if (!customer) {
       throw new NotFoundException({
@@ -455,7 +740,7 @@ export class CustomersService {
       });
     }
 
-    const hasPurchased = await this.customerHasPurchasedFromStore(storeId, customerId);
+    const hasPurchased = await this.customerHasPurchasedFromStore(storeId, decoded);
     if (!hasPurchased) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',
@@ -463,14 +748,71 @@ export class CustomersService {
       });
     }
 
-    return customer;
+    return {
+      id: customer.id,
+      phone: customer.phone,
+      fullName: customer.fullName,
+      email: customer.email,
+      isVerified: customer.isVerified,
+      lastLoginAt: customer.lastLoginAt,
+      createdAt: customer.createdAt,
+      isGuest: false,
+    };
+  }
+
+  private async findGuestBuyerForStore(
+    storeId: string,
+    phone: string,
+  ): Promise<VendorCustomerListItem> {
+    const phoneKey = normalizeThaiPhoneToLocal(phone);
+    const phoneExpr = normalizedGuestPhoneSql('o.guest_phone');
+    const rows: Array<{
+      phone: string;
+      fullName: string | null;
+      email: string | null;
+      createdAt: Date | string;
+    }> = await this.customerRepository.query(
+      `SELECT
+         ${phoneExpr} AS phone,
+         (ARRAY_AGG(NULLIF(BTRIM(o.guest_name), '') ORDER BY o.created_at DESC)
+           FILTER (WHERE NULLIF(BTRIM(o.guest_name), '') IS NOT NULL))[1] AS "fullName",
+         (ARRAY_AGG(NULLIF(BTRIM(o.guest_email), '') ORDER BY o.created_at DESC)
+           FILTER (WHERE NULLIF(BTRIM(o.guest_email), '') IS NOT NULL))[1] AS email,
+         MIN(o.created_at) AS "createdAt"
+       FROM orders o
+       INNER JOIN order_items oi ON oi.order_id = o.id
+       WHERE oi.store_id = $1::uuid
+         AND o.customer_id IS NULL
+         AND ${phoneExpr} = $2
+       GROUP BY ${phoneExpr}`,
+      [storeId, phoneKey],
+    );
+    const row = rows[0];
+    if (!row?.phone) {
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
+    }
+
+    return {
+      id: `guest:${row.phone}`,
+      phone: row.phone,
+      fullName: row.fullName,
+      email: row.email,
+      isVerified: false,
+      lastLoginAt: null,
+      createdAt: asDate(row.createdAt) ?? new Date(0),
+      isGuest: true,
+    };
   }
 
   async getInsightsForVendorStore(
     storeId: string,
     customerId: string,
   ): Promise<VendorCustomerStoreInsightsResult> {
-    const customer = await this.findByIdForVendor(storeId, customerId);
+    const decoded = decodeCustomerId(customerId);
+    const customer = await this.findByIdForVendor(storeId, decoded);
     const phoneVariants = guestPhoneLookupValues(normalizeThaiPhoneToLocal(customer.phone));
 
     const statsQb = this.orderItemRepository
@@ -481,7 +823,7 @@ export class CustomersService {
       .innerJoin('oi.order', 'order')
       .where('oi.store_id = :storeId', { storeId });
 
-    this.applyVendorCustomerOrderMatch(statsQb, customerId, phoneVariants);
+    this.applyVendorCustomerOrderMatch(statsQb, decoded, phoneVariants);
     statsQb.andWhere('order.status NOT IN (:...excludedStatuses)', {
       excludedStatuses: CUSTOMER_SPEND_EXCLUDED_STATUSES,
     });
@@ -503,41 +845,50 @@ export class CustomersService {
       .distinct(true)
       .take(10);
 
-    this.applyVendorCustomerOrderMatch(recentOrdersQb, customerId, phoneVariants);
+    this.applyVendorCustomerOrderMatch(recentOrdersQb, decoded, phoneVariants);
 
+    const guestBuyer = customer.isGuest;
     const [favoriteCount, reviewCount, recentOrders, recentReviews, favoriteProducts] =
       await Promise.all([
-        this.favoriteRepository
-          .createQueryBuilder('favorite')
-          .innerJoin('favorite.product', 'product')
-          .where('favorite.customer_id = :customerId', { customerId })
-          .andWhere('product.store_id = :storeId', { storeId })
-          .getCount(),
-        this.reviewRepository
-          .createQueryBuilder('review')
-          .innerJoin('review.product', 'product')
-          .where('review.customer_id = :customerId', { customerId })
-          .andWhere('product.store_id = :storeId', { storeId })
-          .andWhere('review.deleted_at IS NULL')
-          .getCount(),
+        guestBuyer
+          ? Promise.resolve(0)
+          : this.favoriteRepository
+              .createQueryBuilder('favorite')
+              .innerJoin('favorite.product', 'product')
+              .where('favorite.customer_id = :customerId', { customerId: decoded })
+              .andWhere('product.store_id = :storeId', { storeId })
+              .getCount(),
+        guestBuyer
+          ? Promise.resolve(0)
+          : this.reviewRepository
+              .createQueryBuilder('review')
+              .innerJoin('review.product', 'product')
+              .where('review.customer_id = :customerId', { customerId: decoded })
+              .andWhere('product.store_id = :storeId', { storeId })
+              .andWhere('review.deleted_at IS NULL')
+              .getCount(),
         recentOrdersQb.getMany(),
-        this.reviewRepository
-          .createQueryBuilder('review')
-          .innerJoinAndSelect('review.product', 'product')
-          .where('review.customer_id = :customerId', { customerId })
-          .andWhere('product.store_id = :storeId', { storeId })
-          .andWhere('review.deleted_at IS NULL')
-          .orderBy('review.createdAt', 'DESC')
-          .take(5)
-          .getMany(),
-        this.favoriteRepository
-          .createQueryBuilder('favorite')
-          .innerJoinAndSelect('favorite.product', 'product')
-          .where('favorite.customer_id = :customerId', { customerId })
-          .andWhere('product.store_id = :storeId', { storeId })
-          .orderBy('favorite.createdAt', 'DESC')
-          .take(5)
-          .getMany(),
+        guestBuyer
+          ? Promise.resolve([])
+          : this.reviewRepository
+              .createQueryBuilder('review')
+              .innerJoinAndSelect('review.product', 'product')
+              .where('review.customer_id = :customerId', { customerId: decoded })
+              .andWhere('product.store_id = :storeId', { storeId })
+              .andWhere('review.deleted_at IS NULL')
+              .orderBy('review.createdAt', 'DESC')
+              .take(5)
+              .getMany(),
+        guestBuyer
+          ? Promise.resolve([])
+          : this.favoriteRepository
+              .createQueryBuilder('favorite')
+              .innerJoinAndSelect('favorite.product', 'product')
+              .where('favorite.customer_id = :customerId', { customerId: decoded })
+              .andWhere('product.store_id = :storeId', { storeId })
+              .orderBy('favorite.createdAt', 'DESC')
+              .take(5)
+              .getMany(),
       ]);
 
     const orderIds = recentOrders.map((order) => order.id);
@@ -598,9 +949,20 @@ export class CustomersService {
     phoneVariants: string[],
     orderAlias = 'order',
   ): T {
+    const decoded = decodeCustomerId(customerId);
+    if (isGuestCustomerId(decoded)) {
+      if (phoneVariants.length === 0) {
+        return qb.andWhere('1 = 0');
+      }
+      return qb.andWhere(
+        `${orderAlias}.customer_id IS NULL AND ${orderAlias}.guest_phone IN (:...phoneVariants)`,
+        { phoneVariants },
+      );
+    }
+
     return qb.andWhere(
       new Brackets((where) => {
-        where.where(`${orderAlias}.customer_id = :customerId`, { customerId });
+        where.where(`${orderAlias}.customer_id = :customerId`, { customerId: decoded });
         if (phoneVariants.length > 0) {
           where.orWhere(
             `(${orderAlias}.customer_id IS NULL AND ${orderAlias}.guest_phone IN (:...phoneVariants))`,
@@ -612,8 +974,20 @@ export class CustomersService {
   }
 
   async customerHasPurchasedFromStore(storeId: string, customerId: string): Promise<boolean> {
+    const decoded = decodeCustomerId(customerId);
+    if (isGuestCustomerId(decoded)) {
+      const phoneKey = normalizeThaiPhoneToLocal(decoded.slice('guest:'.length));
+      const phoneVariants = guestPhoneLookupValues(phoneKey);
+      const qb = this.orderItemRepository
+        .createQueryBuilder('oi')
+        .innerJoin('oi.order', 'order')
+        .where('oi.store_id = :storeId', { storeId });
+      this.applyVendorCustomerOrderMatch(qb, decoded, phoneVariants);
+      return (await qb.getCount()) > 0;
+    }
+
     const customer = await this.customerRepository.findOne({
-      where: { id: customerId },
+      where: { id: decoded },
     });
     if (!customer) {
       return false;
@@ -625,7 +999,7 @@ export class CustomersService {
       .innerJoin('oi.order', 'order')
       .where('oi.store_id = :storeId', { storeId });
 
-    this.applyVendorCustomerOrderMatch(qb, customerId, phoneVariants);
+    this.applyVendorCustomerOrderMatch(qb, decoded, phoneVariants);
 
     const count = await qb.getCount();
     return count > 0;

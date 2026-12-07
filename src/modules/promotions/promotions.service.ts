@@ -25,6 +25,7 @@ import {
   MAX_VALIDATE_PROMOTIONS_TARGETS,
   UpdatePromotionInput,
 } from './promotions.inputs';
+import { guestPhoneLookupValues, normalizeThaiPhoneToLocal } from '../../common/utils/phone.util';
 
 export type PromotionCustomerIdentity = {
   customerId?: string;
@@ -401,11 +402,15 @@ export class PromotionsService {
         message: 'Promotion not valid for this store',
       });
     }
-    if (promotion.minPurchaseAmount && subtotal < Number(promotion.minPurchaseAmount)) {
-      throw new BadRequestException({
-        code: 'PROMOTION_MIN_PURCHASE',
-        message: `Minimum purchase ฿${promotion.minPurchaseAmount}`,
-      });
+    const minPurchase = Number(promotion.minPurchaseAmount);
+    if (Number.isFinite(minPurchase) && minPurchase > 0) {
+      const merchandise = Number(subtotal);
+      if (!Number.isFinite(merchandise) || merchandise < minPurchase) {
+        throw new BadRequestException({
+          code: 'PROMOTION_MIN_PURCHASE',
+          message: `Minimum purchase ฿${minPurchase}`,
+        });
+      }
     }
 
     const loggedInReason = this.evaluateLoggedInOnlyGate(promotion, customer);
@@ -1002,22 +1007,43 @@ export class PromotionsService {
       return null;
     }
 
-    const customerId = customer?.customerId;
+    const customerId = customer?.customerId?.trim();
     const guestPhone = customer?.guestPhone?.trim();
-    if (!customerId && !guestPhone) {
+    const phoneValues = guestPhone
+      ? guestPhoneLookupValues(normalizeThaiPhoneToLocal(guestPhone))
+      : [];
+    if (!customerId && phoneValues.length === 0) {
       return null;
     }
 
+    // Alias is `placedOrder` — raw `order.*` is a SQL keyword and drops the filter.
+    // A phone matches guest checkout, the member account that owns it, or the
+    // shipping number stored on older orders. Both identities are OR'd so a guest
+    // retry still sees a coupon the same number used while logged in.
     const qb = this.promotionUsageRepository
       .createQueryBuilder('usage')
-      .innerJoin('usage.order', 'order')
-      .where('usage.promotion_id = :promotionId', { promotionId: promotion.id });
+      .innerJoin('usage.order', 'placedOrder')
+      .leftJoin('placedOrder.customer', 'usageCustomer')
+      .leftJoin('placedOrder.shippingAddress', 'usageShipping')
+      .where('usage.promotion_id = :promotionId', { promotionId: promotion.id })
+      // iss-0085: cancelled / refunded orders give the coupon back.
+      .andWhere('placedOrder.status NOT IN (:...releasedStatuses)', {
+        releasedStatuses: [OrderStatus.CANCELLED, OrderStatus.REFUNDED],
+      });
 
+    const clauses: string[] = [];
+    const params: Record<string, unknown> = {};
     if (customerId) {
-      qb.andWhere('order.customer_id = :customerId', { customerId });
-    } else if (guestPhone) {
-      qb.andWhere('order.guest_phone = :guestPhone', { guestPhone });
+      clauses.push('placedOrder.customer_id = :customerId');
+      params.customerId = customerId;
     }
+    if (phoneValues.length > 0) {
+      clauses.push('placedOrder.guest_phone IN (:...guestPhones)');
+      clauses.push('usageCustomer.phone IN (:...guestPhones)');
+      clauses.push('usageShipping.phone IN (:...guestPhones)');
+      params.guestPhones = phoneValues;
+    }
+    qb.andWhere(`(${clauses.join(' OR ')})`, params);
 
     const customerUsageCount = await qb.getCount();
     if (customerUsageCount >= promotion.usagePerCustomer) {

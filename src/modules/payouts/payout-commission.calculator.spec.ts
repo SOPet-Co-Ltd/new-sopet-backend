@@ -246,6 +246,33 @@ describe('payout-commission.calculator', () => {
         ),
       ).toBe(0);
     });
+
+    // cmx6i0dzx: slice product must be net of store promo so cover matches unpaid product buckets.
+    it('sums shipping on net slices when unpaid product equals lifetime net (B2G1 + paid shipping)', () => {
+      const { unpaidShippingForRemainingProduct } = loadCalculator();
+      expect(
+        unpaidShippingForRemainingProduct(
+          [
+            { product: 100, shipping: 50 },
+            { product: 200, shipping: 50 },
+          ],
+          300,
+        ),
+      ).toBe(100);
+    });
+
+    it('under-credits shipping when gross slice product includes unrebated store discount', () => {
+      const { unpaidShippingForRemainingProduct } = loadCalculator();
+      expect(
+        unpaidShippingForRemainingProduct(
+          [
+            { product: 100, shipping: 50 },
+            { product: 300, shipping: 50 },
+          ],
+          300,
+        ),
+      ).toBe(50);
+    });
   });
 
   describe('consumeToAmount', () => {
