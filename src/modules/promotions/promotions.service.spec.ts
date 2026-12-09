@@ -223,10 +223,15 @@ describe('PromotionsService', () => {
       discountValue: 5,
     };
 
-    promotionRepository.findOne
-      .mockResolvedValueOnce(mockPromotion)
-      .mockResolvedValueOnce(storePromo)
-      .mockResolvedValueOnce(storePromo);
+    promotionRepository.findOne.mockImplementation(({ where }: { where: { code: string } }) => {
+      if (where.code === 'WELCOME10') {
+        return Promise.resolve(mockPromotion);
+      }
+      if (where.code === 'STORE5') {
+        return Promise.resolve(storePromo);
+      }
+      return Promise.resolve(null);
+    });
 
     const storeSubtotals = new Map([['store-1', 500]]);
     const result = await service.applyStackedPromotions(1000, storeSubtotals, 'WELCOME10', [
@@ -234,13 +239,61 @@ describe('PromotionsService', () => {
     ]);
 
     expect(result.promotions).toHaveLength(2);
-    expect(result.discountAmount).toBeGreaterThan(0);
-    // Platform 10% of 1000 = 100; store 5% of 500 = 25
+    // Store 5% of 500 = 25; platform 10% of post-store order merchandise (975) = 97.5
     expect(result.discountsByPromotionId).toEqual({
-      'promo-1': 100,
       'promo-2': 25,
+      'promo-1': 97.5,
     });
-    expect(result.discountAmount).toBe(125);
+    expect(result.discountAmount).toBe(122.5);
+  });
+
+  it('resolves a mixed-case stored code after the stack uppercases the request', async () => {
+    const stored = { ...mockPromotion, code: 'Welcome10-stx-1' };
+    promotionRepository.findOne.mockResolvedValue(null);
+    const qb = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(stored),
+    };
+    promotionRepository.createQueryBuilder = jest.fn().mockReturnValue(qb);
+
+    const result = await service.applyStackedPromotions(1000, new Map(), 'Welcome10-stx-1', []);
+
+    expect(result.promotions).toEqual([stored]);
+    expect(result.discountAmount).toBe(100);
+    expect(qb.getOne).toHaveBeenCalled();
+  });
+
+  it('rejects duplicate platform codes in stack (MS-015)', async () => {
+    await expect(
+      service.applyStackedPromotions(1000, new Map(), ['SAVE10', 'SAVE10'], []),
+    ).rejects.toMatchObject({
+      response: { code: 'DUPLICATE_PROMOTION', promotionCode: 'SAVE10' },
+    });
+  });
+
+  it('stacks two platform codes sequentially on shrinking merchandise base (MS-010)', async () => {
+    const pct10 = { ...mockPromotion, id: 'pct', code: 'PCT10', discountValue: 10 };
+    const fix50 = {
+      ...mockPromotion,
+      id: 'fix',
+      code: 'FIX50',
+      type: PromotionType.FIXED_AMOUNT,
+      discountValue: 50,
+    };
+    promotionRepository.findOne.mockImplementation(({ where }: { where: { code: string } }) => {
+      if (where.code === 'PCT10') return Promise.resolve(pct10);
+      if (where.code === 'FIX50') return Promise.resolve(fix50);
+      return Promise.resolve(null);
+    });
+
+    const result = await service.applyStackedPromotions(1000, new Map(), ['PCT10', 'FIX50'], []);
+
+    expect(result.discountAmount).toBe(150);
+    expect(result.discountsByPromotionId).toEqual({
+      pct: 100,
+      fix: 50,
+    });
   });
 
   it('applyStackedPromotions skips BxGy freeUnits=0 without aborting (I001c)', async () => {
@@ -622,10 +675,15 @@ describe('PromotionsService', () => {
         discountValue: 0,
       };
 
-      promotionRepository.findOne
-        .mockResolvedValueOnce(platformFree)
-        .mockResolvedValueOnce(storeFree)
-        .mockResolvedValueOnce(storeFree);
+      promotionRepository.findOne.mockImplementation(({ where }: { where: { code: string } }) => {
+        if (where.code === 'PLATFREE') {
+          return Promise.resolve(platformFree);
+        }
+        if (where.code === 'STOREFREE') {
+          return Promise.resolve(storeFree);
+        }
+        return Promise.resolve(null);
+      });
 
       const result = await applyStackedExtended(
         service,
@@ -643,8 +701,8 @@ describe('PromotionsService', () => {
 
       expect(result.discountAmount).toBe(50);
       expect(result.discountsByPromotionId).toEqual({
-        'promo-plat-ship': 50,
-        'promo-store-ship': 0,
+        'promo-store-ship': 50,
+        'promo-plat-ship': 0,
       });
       expect(
         Object.values(result.discountsByPromotionId).reduce((sum, amount) => sum + amount, 0),

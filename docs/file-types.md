@@ -226,7 +226,7 @@ export class MyFeatureModule {}
 
 **Examples:**
 
-- `public-api.controller.ts` — vendor product REST API
+- `public-api.controller.ts` — vendor REST API (`/api/v1/stores/:storeId/...`); docs in `sopet-admin` `/vendor/api/docs`
 - `payments-webhook.controller.ts` — Omise webhooks
 - `health.controller.ts` — health checks
 

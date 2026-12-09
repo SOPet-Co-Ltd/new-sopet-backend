@@ -79,3 +79,20 @@ export function loadMcpConfig(): McpConfig {
 export function mcpEndpointUrl(config: McpConfig): string {
   return `${config.publicApiUrl}/mcp`;
 }
+
+/** GraphQL URL for in-process MCP tool calls (admin or vendor API-key MCP). */
+export function resolveMcpGraphqlUrl(): string {
+  const port = optional('PORT') ?? '3002';
+  return (
+    optional('SOPET_GRAPHQL_URL') ??
+    optional('MCP_GRAPHQL_URL') ??
+    `http://127.0.0.1:${port}/graphql`
+  );
+}
+
+export function resolvePublicApiUrl(): string {
+  const port = optional('PORT') ?? '3002';
+  return stripTrailingSlash(
+    optional('API_URL') ?? optional('MCP_PUBLIC_URL') ?? `http://localhost:${port}`,
+  );
+}

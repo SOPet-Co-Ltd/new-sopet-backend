@@ -160,6 +160,12 @@ export class CreateOrderDto {
   @IsString()
   platformPromotionCode?: string;
 
+  @ApiPropertyOptional({ description: 'Multiple platform promotion codes (stackable)' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  platformPromotionCodes?: string[];
+
   @ApiPropertyOptional({ description: 'Per-store promotion codes (stackable)' })
   @IsOptional()
   @IsArray()

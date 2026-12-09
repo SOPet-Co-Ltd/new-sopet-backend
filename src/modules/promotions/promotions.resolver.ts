@@ -10,6 +10,7 @@ import {
   PromotionConnection,
   PromotionValidationResult,
   ValidatePromotionsResult,
+  PreviewStackedPromotionsResult,
 } from '../../graphql/models/types';
 import { mapPromotion } from '../../graphql/models/mappers';
 import {
@@ -17,6 +18,7 @@ import {
   UpdatePromotionInput,
   ValidatePromotionInput,
   ValidatePromotionsInput,
+  PreviewStackedPromotionsInput,
 } from './promotions.inputs';
 import { StoresService } from '../stores/stores.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -90,6 +92,30 @@ export class PromotionsResolver {
       ineligibilityReason: ineligibilityReason ?? null,
       freeUnits: freeUnits ?? 0,
     };
+  }
+
+  @Mutation(() => PreviewStackedPromotionsResult)
+  @Public()
+  async previewStackedPromotions(
+    @Args('input') input: PreviewStackedPromotionsInput,
+    @CurrentUser('id') customerId?: string,
+  ): Promise<PreviewStackedPromotionsResult> {
+    const storeShippingFees = input.storeShippingFees?.length
+      ? new Map(input.storeShippingFees.map((row) => [row.storeId, row.shippingFee]))
+      : undefined;
+
+    return this.promotionsService.previewStackedPromotions(
+      input.subtotal,
+      input.platformPromotionCodes,
+      input.storePromotionCodes,
+      this.resolveValidatePromotionCustomer(customerId, input.guestPhone),
+      {
+        mode: 'apply',
+        lines: input.lines,
+        shippingFee: input.shippingFee,
+        storeShippingFees,
+      },
+    );
   }
 
   @Query(() => ValidatePromotionsResult)

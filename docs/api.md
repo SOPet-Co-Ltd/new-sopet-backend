@@ -141,10 +141,14 @@ Unknown, malformed, or whitespace-only `orderNumber` all throw the identical `No
 | `GET`    | `/api/v1/stores/:storeId/imported-customers/:id/addresses`        | API key (`ApiKeyGuard`)      | list addresses                                                                         |
 | `POST`   | `/api/v1/stores/:storeId/imported-orders`                         | API key (`ApiKeyGuard`)      | seed historical `orders`/`order_items` (`source=vendor_import`)                        |
 | `GET`    | `/api/v1/stores/:storeId/imported-orders`                         | API key (`ApiKeyGuard`)      | list imported orders                                                                   |
+| `PATCH`  | `/api/v1/stores/:storeId/imported-orders/:orderId`                | API key (`ApiKeyGuard`)      | update imported order (`vendor_import` only; no stock/payment/webhook)                 |
+| `DELETE` | `/api/v1/stores/:storeId/imported-orders/:orderId`                | API key (`ApiKeyGuard`)      | remove imported order (`409` if platform-linked rows exist; reviews unlink `order_id`) |
 | `GET`    | `/health`, `/health/ready`                                        | `@Public()`                  | `health.controller.ts` (Terminus: Postgres ping + Redis when configured)               |
 | `GET`    | `/health/live`                                                    | `@Public()`                  | `health.controller.ts` (static liveness, no dependency checks)                         |
 
-There are **no** `/v1/*` REST routes for application features. Admin and storefront use GraphQL exclusively.
+There are **no** other `/v1/*` REST routes for application features. Admin and storefront use GraphQL exclusively.
+
+**Vendor REST contract (human docs):** Field tables, Thai copy, and curl examples live in `sopet-admin` at `/vendor/api/docs` and machine-readable `/vendor/api/llms.txt`. Imported historical orders (`source=vendor_import`) support `POST`/`GET`/`PATCH`/`DELETE` on `/imported-orders/:orderId` without affecting payouts, stock, or webhooks; see `import-data.service.ts`.
 
 Ops: `yarn backfill:review-images` re-ingests existing `review_images` rows that still point at remote URLs into storage (`--dry-run`, `--limit=N` supported).
 

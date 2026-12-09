@@ -341,6 +341,7 @@ export class OrdersResolver {
           : undefined,
         promotionCode: input.promotionCode,
         platformPromotionCode: input.platformPromotionCode,
+        platformPromotionCodes: input.platformPromotionCodes,
         storePromotionCodes: input.storePromotionCodes,
         storeShipping: input.storeShipping,
         guestPhone: input.guestPhone,

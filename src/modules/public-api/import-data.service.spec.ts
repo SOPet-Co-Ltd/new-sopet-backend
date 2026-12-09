@@ -11,6 +11,13 @@ import { ProductVariant } from '../../database/entities/product-variant.entity';
 import { DataSource } from '../../database/entities/enums/data-source.enums';
 import { OrderStatus } from '../../database/entities/enums/order.enums';
 import { StoresService } from '../stores/stores.service';
+import { Review } from '../../database/entities/review.entity';
+import { Payment } from '../../database/entities/payment.entity';
+import { PayoutItem } from '../../database/entities/payout-item.entity';
+import { PromotionUsage } from '../../database/entities/promotion-usage.entity';
+import { Dispute } from '../../database/entities/dispute.entity';
+import { OrderStatusHistory } from '../../database/entities/order-status-history.entity';
+import { OrderItem } from '../../database/entities/order-item.entity';
 
 // Re-export helper is not exported — test via createImportedOrder order number conflict path.
 
@@ -52,16 +59,29 @@ describe('ImportDataService', () => {
       return { id: 'ord-1', ...data };
     }),
     update: jest.fn().mockResolvedValue(undefined),
+    delete: jest.fn().mockResolvedValue(undefined),
     findOne: jest.fn().mockResolvedValue({
       id: 'ord-1',
       orderNumber: 'VI-test',
       source: DataSource.VENDOR_IMPORT,
-      items: [],
+      status: OrderStatus.DELIVERED,
+      subtotal: 200,
+      shippingFee: 0,
+      total: 200,
+      paidAt: new Date('2024-06-15T10:00:00.000Z'),
+      items: [{ id: 'item-0', storeId: 'store-1', quantity: 2, subtotal: 200 }],
       customer: null,
       shippingAddress: null,
-      createdAt: new Date(),
+      createdAt: new Date('2024-06-15T10:00:00.000Z'),
     }),
   };
+
+  const reviewRepo = { count: jest.fn() };
+  const paymentRepo = { count: jest.fn().mockResolvedValue(0) };
+  const payoutItemRepo = { count: jest.fn().mockResolvedValue(0) };
+  const promotionUsageRepo = { count: jest.fn().mockResolvedValue(0) };
+  const disputeRepo = { count: jest.fn().mockResolvedValue(0) };
+  const orderStatusHistoryRepo = { count: jest.fn().mockResolvedValue(0) };
 
   const dataSource = {
     transaction: jest.fn(async (fn: (m: typeof manager) => Promise<unknown>) => fn(manager)),
@@ -77,6 +97,12 @@ describe('ImportDataService', () => {
         { provide: getRepositoryToken(Order), useValue: orderRepo },
         { provide: getRepositoryToken(Product), useValue: productRepo },
         { provide: getRepositoryToken(ProductVariant), useValue: variantRepo },
+        { provide: getRepositoryToken(Review), useValue: reviewRepo },
+        { provide: getRepositoryToken(Payment), useValue: paymentRepo },
+        { provide: getRepositoryToken(PayoutItem), useValue: payoutItemRepo },
+        { provide: getRepositoryToken(PromotionUsage), useValue: promotionUsageRepo },
+        { provide: getRepositoryToken(Dispute), useValue: disputeRepo },
+        { provide: getRepositoryToken(OrderStatusHistory), useValue: orderStatusHistoryRepo },
         { provide: StoresService, useValue: storesService },
         { provide: TypeOrmDataSource, useValue: dataSource },
       ],
@@ -239,6 +265,110 @@ describe('ImportDataService', () => {
         }),
       );
       expect(order.id).toBe('ord-1');
+    });
+  });
+
+  describe('updateImportedOrder', () => {
+    const importedOrder = {
+      id: 'ord-1',
+      orderNumber: 'VI-store1-OLD-1',
+      source: DataSource.VENDOR_IMPORT,
+      status: OrderStatus.DELIVERED,
+      subtotal: 100,
+      shippingFee: 0,
+      total: 100,
+      paidAt: new Date('2024-06-15T10:00:00.000Z'),
+      createdAt: new Date('2024-06-15T10:00:00.000Z'),
+      customer: null,
+      items: [{ id: 'item-0', storeId: 'store-1', orderId: 'ord-1' }],
+      shippingAddress: null,
+    };
+
+    it('requires at least one patch field', async () => {
+      orderRepo.findOne.mockResolvedValue(importedOrder);
+
+      await expect(
+        service.updateImportedOrder('store-1', 'user-1', 'ord-1', {}),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects platform orders', async () => {
+      orderRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updateImportedOrder('store-1', 'user-1', 'ord-1', { notes: 'x' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('rejects duplicate external order number on patch', async () => {
+      orderRepo.findOne
+        .mockResolvedValueOnce(importedOrder)
+        .mockResolvedValueOnce({ id: 'other-order' });
+
+      await expect(
+        service.updateImportedOrder('store-1', 'user-1', 'ord-1', {
+          externalOrderNumber: 'OLD-2',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('recomputes totals when replacing items', async () => {
+      orderRepo.findOne.mockResolvedValue(importedOrder);
+      productRepo.findOne.mockResolvedValue({
+        id: 'prod-1',
+        storeId: 'store-1',
+        variants: [{ id: 'var-1', options: {}, deletedAt: null }],
+      });
+
+      const order = await service.updateImportedOrder('store-1', 'user-1', 'ord-1', {
+        items: [{ productName: 'Food', quantity: 3, unitPrice: 50, productId: 'prod-1' }],
+      });
+
+      expect(dataSource.transaction).toHaveBeenCalled();
+      expect(manager.update).toHaveBeenCalledWith(
+        Order,
+        'ord-1',
+        expect.objectContaining({ subtotal: 150, total: 150 }),
+      );
+      expect(manager.delete).toHaveBeenCalledWith(OrderItem, { orderId: 'ord-1' });
+      expect(order.id).toBe('ord-1');
+    });
+  });
+
+  describe('deleteImportedOrder', () => {
+    const importedOrder = {
+      id: 'ord-1',
+      source: DataSource.VENDOR_IMPORT,
+      items: [{ storeId: 'store-1' }],
+      customer: null,
+      shippingAddress: null,
+    };
+
+    it('rejects platform orders', async () => {
+      orderRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.deleteImportedOrder('store-1', 'user-1', 'ord-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('rejects when payment rows exist', async () => {
+      orderRepo.findOne.mockResolvedValue(importedOrder);
+      paymentRepo.count.mockResolvedValueOnce(1);
+
+      await expect(
+        service.deleteImportedOrder('store-1', 'user-1', 'ord-1'),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('nulls review order_id then deletes order', async () => {
+      orderRepo.findOne.mockResolvedValue(importedOrder);
+      paymentRepo.count.mockResolvedValue(0);
+
+      await service.deleteImportedOrder('store-1', 'user-1', 'ord-1');
+
+      expect(manager.update).toHaveBeenCalledWith(Review, { orderId: 'ord-1' }, { orderId: null });
+      expect(manager.delete).toHaveBeenCalledWith(Order, 'ord-1');
     });
   });
 });

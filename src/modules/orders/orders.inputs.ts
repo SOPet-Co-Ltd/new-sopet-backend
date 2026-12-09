@@ -120,6 +120,12 @@ export class CreateOrderInput {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  platformPromotionCodes?: string[];
+
+  @Field(() => [String], { nullable: true })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
   storePromotionCodes?: string[];
 
   @Field(() => [StoreShippingSelectionInput], { nullable: true })

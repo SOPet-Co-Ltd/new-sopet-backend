@@ -409,6 +409,23 @@ describe('PayoutsService', () => {
       expect(summary.availableBalance).toBe(3952.5);
     });
 
+    it('sums multiple store promotion usages on one shop (MS-033)', async () => {
+      orderItemRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock({ total: '5000' }));
+      payoutRepo.createQueryBuilder
+        .mockImplementationOnce(() => createQueryBuilderMock({ total: '0' }))
+        .mockImplementationOnce(() => createQueryBuilderMock({ total: '0' }));
+      dataSource.createQueryBuilder.mockImplementation((entity?: { name?: string }) => {
+        if (isShippingSliceEntity(entity)) {
+          return createQueryBuilderMock({ total: '0' });
+        }
+        return createQueryBuilderMock({ total: '325' });
+      });
+
+      const summary = await service.getPayoutSummary('store-1');
+
+      expect(summary.grossRevenue).toBe(4675);
+    });
+
     it('never lets gross revenue go negative even if discounts somehow exceed subtotal', async () => {
       orderItemRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock({ total: '100' }));
       payoutRepo.createQueryBuilder
