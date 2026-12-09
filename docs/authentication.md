@@ -230,6 +230,8 @@ For vendor REST API (`public-api` module):
 // or X-Api-Key header
 ```
 
+Keys are created in admin **ระบบ → API** (`/vendor/api`). The key is scoped to one store; paths use `/api/v1/stores/:storeId/...`. Endpoint list: [api.md — REST endpoints](api.md#rest-endpoints-limited). Integrator-facing docs: `sopet-admin` `/vendor/api/docs` and `/vendor/api/llms.txt`.
+
 ## JWT payload
 
 `src/common/interfaces/index.ts`:
