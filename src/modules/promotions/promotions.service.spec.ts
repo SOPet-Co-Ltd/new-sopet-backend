@@ -247,6 +247,23 @@ describe('PromotionsService', () => {
     expect(result.discountAmount).toBe(122.5);
   });
 
+  it('resolves a mixed-case stored code after the stack uppercases the request', async () => {
+    const stored = { ...mockPromotion, code: 'Welcome10-stx-1' };
+    promotionRepository.findOne.mockResolvedValue(null);
+    const qb = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(stored),
+    };
+    promotionRepository.createQueryBuilder = jest.fn().mockReturnValue(qb);
+
+    const result = await service.applyStackedPromotions(1000, new Map(), 'Welcome10-stx-1', []);
+
+    expect(result.promotions).toEqual([stored]);
+    expect(result.discountAmount).toBe(100);
+    expect(qb.getOne).toHaveBeenCalled();
+  });
+
   it('rejects duplicate platform codes in stack (MS-015)', async () => {
     await expect(
       service.applyStackedPromotions(1000, new Map(), ['SAVE10', 'SAVE10'], []),
