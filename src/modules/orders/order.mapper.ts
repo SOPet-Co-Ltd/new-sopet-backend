@@ -186,5 +186,14 @@ export function mapOrder(order: Order, viewerStoreId?: string): OrderType {
           postalCode: order.shippingAddress.postalCode,
         }
       : null,
+    promotionUsages:
+      order.promotionUsages?.map((usage) => ({
+        promotionId: usage.promotionId,
+        code: usage.promotion?.code ?? '',
+        name: usage.promotion?.name ?? '',
+        scope: usage.promotion?.scope ?? '',
+        storeId: usage.promotion?.storeId ?? null,
+        discountAmount: Number(usage.discountAmount),
+      })) ?? null,
   };
 }

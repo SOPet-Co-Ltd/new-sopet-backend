@@ -747,86 +747,368 @@ export class PromotionsService {
     return { kind: 'ok', freeUnits, discountAmount };
   }
 
+  private normalizePromotionCodeList(codes?: string | string[]): string[] {
+    if (codes === undefined) {
+      return [];
+    }
+    const list = Array.isArray(codes) ? codes : [codes];
+    return list.map((raw) => raw.trim().toUpperCase()).filter((code) => code.length > 0);
+  }
+
+  private assertNoDuplicatePromotionCodes(codes: string[]): void {
+    const seen = new Set<string>();
+    for (const code of codes) {
+      if (seen.has(code)) {
+        throw new BadRequestException({
+          code: 'DUPLICATE_PROMOTION',
+          message: 'Duplicate promotion code in request',
+          promotionCode: code,
+        });
+      }
+      seen.add(code);
+    }
+  }
+
+  private sortStackEntriesByPriority<T extends { inputIndex: number; promotion: Promotion }>(
+    entries: T[],
+  ): T[] {
+    return [...entries].sort((a, b) => {
+      if (b.promotion.priority !== a.promotion.priority) {
+        return b.promotion.priority - a.promotion.priority;
+      }
+      return a.inputIndex - b.inputIndex;
+    });
+  }
+
+  private partitionItemAndShippingEntries<T extends { promotion: Promotion }>(
+    entries: T[],
+  ): { item: T[]; shipping: T[] } {
+    return {
+      item: entries.filter((entry) => !SHIPPING_PROMOTION_TYPES.has(entry.promotion.type)),
+      shipping: entries.filter((entry) => SHIPPING_PROMOTION_TYPES.has(entry.promotion.type)),
+    };
+  }
+
+  private rethrowWithPromotionCode(error: unknown, promotionCode: string): never {
+    if (error instanceof BadRequestException) {
+      const response = error.getResponse();
+      if (typeof response === 'object' && response !== null) {
+        throw new BadRequestException({ ...(response as Record<string, unknown>), promotionCode });
+      }
+    }
+    throw error;
+  }
+
+  private async validateCodeForStack(
+    code: string,
+    subtotal: number,
+    storeId: string | undefined,
+    customer: PromotionCustomerIdentity | undefined,
+    options: ValidateCodeOptions,
+  ): Promise<ValidateCodeResult> {
+    try {
+      return await this.validateCode(code, subtotal, storeId, customer, options);
+    } catch (error) {
+      this.rethrowWithPromotionCode(error, code);
+    }
+  }
+
+  private async resolveStackPromotionEntries(
+    rawCodes: string[],
+    expectedScope: PromotionScope,
+    storeSubtotals: Map<string, number>,
+  ): Promise<Array<{ code: string; inputIndex: number; promotion: Promotion }>> {
+    const entries: Array<{ code: string; inputIndex: number; promotion: Promotion }> = [];
+    for (let inputIndex = 0; inputIndex < rawCodes.length; inputIndex += 1) {
+      const code = rawCodes[inputIndex];
+      const promotion = await this.promotionRepository.findOne({
+        where: { code, isActive: true, deletedAt: IsNull() },
+      });
+      if (!promotion) {
+        throw new BadRequestException({
+          code: 'INVALID_PROMOTION',
+          message: 'Invalid promo code',
+          promotionCode: code,
+        });
+      }
+      if (promotion.scope !== expectedScope) {
+        throw new BadRequestException({
+          code: 'PROMOTION_SCOPE',
+          message: 'Promotion not valid for this lane',
+          promotionCode: code,
+        });
+      }
+      if (expectedScope === PromotionScope.STORE) {
+        if (!promotion.storeId || !storeSubtotals.has(promotion.storeId)) {
+          throw new BadRequestException({
+            code: 'PROMOTION_STORE',
+            message: 'Promotion not valid for this store',
+            promotionCode: code,
+          });
+        }
+      }
+      entries.push({ code, inputIndex, promotion });
+    }
+    return entries;
+  }
+
+  buildStoreSubtotalsFromLines(
+    lines: PromotionCartLine[] | undefined,
+    fallbackSubtotal: number,
+  ): Map<string, number> {
+    const map = new Map<string, number>();
+    if (!lines?.length) {
+      return map;
+    }
+    for (const line of lines) {
+      if (!line.storeId) {
+        continue;
+      }
+      const lineSubtotal = line.unitPrice * line.quantity;
+      map.set(line.storeId, (map.get(line.storeId) ?? 0) + lineSubtotal);
+    }
+    if (map.size === 0 && fallbackSubtotal > 0) {
+      return map;
+    }
+    return map;
+  }
+
   async applyStackedPromotions(
     subtotal: number,
     storeSubtotals: Map<string, number>,
-    platformCode?: string,
-    storeCodes?: string[],
+    platformCodesInput?: string | string[],
+    storeCodesInput?: string[],
     customer?: PromotionCustomerIdentity,
     options?: ValidateCodeOptions,
   ): Promise<{
     promotions: Promotion[];
     discountAmount: number;
     discountsByPromotionId: Record<string, number>;
+    freeUnitsByPromotionId: Record<string, number>;
     freeUnits: number;
   }> {
     const mode = options?.mode ?? 'apply';
     const shippingFee = options?.shippingFee ?? 0;
+    const platformCodes = this.normalizePromotionCodeList(platformCodesInput);
+    const storeCodes = this.normalizePromotionCodeList(storeCodesInput);
+    this.assertNoDuplicatePromotionCodes(platformCodes);
+    this.assertNoDuplicatePromotionCodes(storeCodes);
+
     const promotions: Promotion[] = [];
     const discountsByPromotionId: Record<string, number> = {};
+    const freeUnitsByPromotionId: Record<string, number> = {};
     let itemDiscountAmount = 0;
     let shippingDiscountAmount = 0;
-    let remainingShippingFee = Math.max(0, shippingFee);
     let freeUnits = 0;
+    let orderShippingRemaining = Math.max(0, shippingFee);
+    const storeShippingRemaining = new Map<string, number>();
+    if (options?.storeShippingFees) {
+      for (const [storeId, fee] of options.storeShippingFees) {
+        storeShippingRemaining.set(storeId, Math.max(0, fee));
+      }
+    }
 
-    const absorb = (result: ValidateCodeResult): void => {
-      // I001c: BxGy Rule A zero free on apply — skip contribution; do not abort stack
+    const absorbItem = (result: ValidateCodeResult): number => {
       const isBxGyApplySkip =
         mode === 'apply' &&
         result.promotion.type === PromotionType.BUY_X_GET_Y &&
         result.freeUnits === 0 &&
         result.discountAmount === 0;
       if (isBxGyApplySkip) {
-        return;
+        return 0;
       }
       promotions.push(result.promotion);
-
-      // Shipping-family promos share one fee pool (order shippingFee). Assign sequentially
-      // so platform + store FREE_SHIPPING cannot both claim the full fee in discountsByPromotionId.
-      if (SHIPPING_PROMOTION_TYPES.has(result.promotion.type)) {
-        const applied = Math.min(Math.max(0, result.discountAmount), remainingShippingFee);
-        discountsByPromotionId[result.promotion.id] = applied;
-        shippingDiscountAmount += applied;
-        remainingShippingFee -= applied;
-      } else {
-        discountsByPromotionId[result.promotion.id] = result.discountAmount;
-        itemDiscountAmount += result.discountAmount;
+      discountsByPromotionId[result.promotion.id] = result.discountAmount;
+      if (result.freeUnits > 0) {
+        freeUnitsByPromotionId[result.promotion.id] = result.freeUnits;
       }
       freeUnits += result.freeUnits;
+      itemDiscountAmount += result.discountAmount;
+      return result.discountAmount;
     };
 
-    if (platformCode) {
-      const platform = await this.validateCode(platformCode, subtotal, undefined, customer, {
-        ...options,
-        mode,
-        requiredScope: PromotionScope.PLATFORM,
-      });
-      absorb(platform);
+    const absorbStoreShipping = (result: ValidateCodeResult, storeId: string): number => {
+      const isBxGyApplySkip =
+        mode === 'apply' &&
+        result.promotion.type === PromotionType.BUY_X_GET_Y &&
+        result.freeUnits === 0 &&
+        result.discountAmount === 0;
+      if (isBxGyApplySkip) {
+        return 0;
+      }
+      promotions.push(result.promotion);
+      const storePool = storeShippingRemaining.get(storeId) ?? 0;
+      const applied = Math.min(Math.max(0, result.discountAmount), storePool);
+      discountsByPromotionId[result.promotion.id] = applied;
+      storeShippingRemaining.set(storeId, Math.max(0, storePool - applied));
+      orderShippingRemaining = Math.max(0, orderShippingRemaining - applied);
+      shippingDiscountAmount += applied;
+      return applied;
+    };
+
+    const absorbPlatformShipping = (result: ValidateCodeResult): number => {
+      const isBxGyApplySkip =
+        mode === 'apply' &&
+        result.promotion.type === PromotionType.BUY_X_GET_Y &&
+        result.freeUnits === 0 &&
+        result.discountAmount === 0;
+      if (isBxGyApplySkip) {
+        return 0;
+      }
+      promotions.push(result.promotion);
+      const applied = Math.min(Math.max(0, result.discountAmount), orderShippingRemaining);
+      discountsByPromotionId[result.promotion.id] = applied;
+      orderShippingRemaining = Math.max(0, orderShippingRemaining - applied);
+      shippingDiscountAmount += applied;
+      return applied;
+    };
+
+    const platformEntries = await this.resolveStackPromotionEntries(
+      platformCodes,
+      PromotionScope.PLATFORM,
+      storeSubtotals,
+    );
+    const storeEntries = await this.resolveStackPromotionEntries(
+      storeCodes,
+      PromotionScope.STORE,
+      storeSubtotals,
+    );
+
+    const storeEntriesByStore = new Map<string, typeof storeEntries>();
+    for (const entry of storeEntries) {
+      const storeId = entry.promotion.storeId!;
+      const bucket = storeEntriesByStore.get(storeId) ?? [];
+      bucket.push(entry);
+      storeEntriesByStore.set(storeId, bucket);
     }
 
-    if (storeCodes?.length) {
-      for (const code of storeCodes) {
-        const promo = await this.promotionRepository.findOne({
-          where: { code, isActive: true },
-        });
-        const storeId = promo?.storeId ?? undefined;
-        const storeSubtotal = storeId ? (storeSubtotals.get(storeId) ?? 0) : subtotal;
-        const store = await this.validateCode(code, storeSubtotal, storeId, customer, {
+    const storeMerchBase = new Map(storeSubtotals);
+    let totalStoreItemDiscount = 0;
+
+    for (const [storeId, entries] of storeEntriesByStore) {
+      const sorted = this.sortStackEntriesByPriority(entries);
+      const { item } = this.partitionItemAndShippingEntries(sorted);
+      let merchBase = storeMerchBase.get(storeId) ?? 0;
+      for (const entry of item) {
+        const result = await this.validateCodeForStack(entry.code, merchBase, storeId, customer, {
           ...options,
           mode,
           requiredScope: PromotionScope.STORE,
         });
-        absorb(store);
+        const applied = absorbItem(result);
+        merchBase = Math.max(0, merchBase - applied);
+        totalStoreItemDiscount += applied;
+      }
+      storeMerchBase.set(storeId, merchBase);
+    }
+
+    let orderMerchBase = Math.max(0, subtotal - totalStoreItemDiscount);
+    const platformSorted = this.sortStackEntriesByPriority(platformEntries);
+    const { item: platformItemEntries, shipping: platformShippingEntries } =
+      this.partitionItemAndShippingEntries(platformSorted);
+
+    for (const entry of platformItemEntries) {
+      const result = await this.validateCodeForStack(
+        entry.code,
+        orderMerchBase,
+        undefined,
+        customer,
+        {
+          ...options,
+          mode,
+          requiredScope: PromotionScope.PLATFORM,
+        },
+      );
+      const applied = absorbItem(result);
+      orderMerchBase = Math.max(0, orderMerchBase - applied);
+    }
+
+    for (const [storeId, entries] of storeEntriesByStore) {
+      const sorted = this.sortStackEntriesByPriority(entries);
+      const { shipping } = this.partitionItemAndShippingEntries(sorted);
+      const merchBase = storeMerchBase.get(storeId) ?? 0;
+      for (const entry of shipping) {
+        const result = await this.validateCodeForStack(entry.code, merchBase, storeId, customer, {
+          ...options,
+          mode,
+          requiredScope: PromotionScope.STORE,
+        });
+        absorbStoreShipping(result, storeId);
       }
     }
 
-    // Clamp each family to its own eligible base (item discounts vs subtotal, shipping
-    // discounts vs the shipping fee) - a stacked shipping + item promo must not let one
-    // family's cap bleed into the other's base.
+    for (const entry of platformShippingEntries) {
+      const result = await this.validateCodeForStack(
+        entry.code,
+        orderMerchBase,
+        undefined,
+        customer,
+        {
+          ...options,
+          mode,
+          requiredScope: PromotionScope.PLATFORM,
+        },
+      );
+      absorbPlatformShipping(result);
+    }
+
     itemDiscountAmount = Math.min(itemDiscountAmount, subtotal);
     shippingDiscountAmount = Math.min(shippingDiscountAmount, shippingFee);
     const discountAmount = itemDiscountAmount + shippingDiscountAmount;
-    return { promotions, discountAmount, discountsByPromotionId, freeUnits };
+    return {
+      promotions,
+      discountAmount,
+      discountsByPromotionId,
+      freeUnitsByPromotionId,
+      freeUnits,
+    };
+  }
+
+  async previewStackedPromotions(
+    subtotal: number,
+    platformPromotionCodes: string[] | undefined,
+    storePromotionCodes: string[] | undefined,
+    customer: PromotionCustomerIdentity | undefined,
+    options?: ValidateCodeOptions,
+  ): Promise<{
+    discountAmount: number;
+    freeUnits: number;
+    items: Array<{
+      id: string;
+      code: string;
+      name: string;
+      scope: PromotionScope;
+      storeId: string | null;
+      type: PromotionType;
+      discountAmount: number;
+      freeUnits: number;
+    }>;
+  }> {
+    const storeSubtotals = this.buildStoreSubtotalsFromLines(options?.lines, subtotal);
+
+    const stacked = await this.applyStackedPromotions(
+      subtotal,
+      storeSubtotals,
+      platformPromotionCodes,
+      storePromotionCodes,
+      customer,
+      { ...options, mode: 'apply' },
+    );
+
+    return {
+      discountAmount: stacked.discountAmount,
+      freeUnits: stacked.freeUnits,
+      items: stacked.promotions.map((promotion) => ({
+        id: promotion.id,
+        code: promotion.code,
+        name: promotion.name,
+        scope: promotion.scope,
+        storeId: promotion.storeId,
+        type: promotion.type,
+        discountAmount: stacked.discountsByPromotionId[promotion.id] ?? 0,
+        freeUnits: stacked.freeUnitsByPromotionId[promotion.id] ?? 0,
+      })),
+    };
   }
 
   /**
