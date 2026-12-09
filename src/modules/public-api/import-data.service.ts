@@ -476,29 +476,24 @@ export class ImportDataService {
           : undefined;
 
     return this.dataSource.transaction(async (manager) => {
-      const patch: Partial<Order> = {
+      // Scalar columns only. Partial<Order> is not assignable to TypeORM's
+      // update payload because it still includes relation properties.
+      const patch = {
         subtotal,
         shippingFee,
         total,
         orderNumber,
+        ...(dto.notes !== undefined ? { notes: dto.notes.trim() || null } : {}),
+        ...(placedAt ? { paidAt: placedAt, createdAt: placedAt, updatedAt: placedAt } : {}),
+        ...(customerIdProvided
+          ? {
+              customerId: customer?.id ?? null,
+              guestPhone: customer?.phone ?? null,
+              guestName: customer?.fullName ?? null,
+              guestEmail: customer?.email ?? null,
+            }
+          : {}),
       };
-
-      if (dto.notes !== undefined) {
-        patch.notes = dto.notes.trim() || null;
-      }
-
-      if (placedAt) {
-        patch.paidAt = placedAt;
-        patch.createdAt = placedAt;
-        patch.updatedAt = placedAt;
-      }
-
-      if (customerIdProvided) {
-        patch.customerId = customer?.id ?? null;
-        patch.guestPhone = customer?.phone ?? null;
-        patch.guestName = customer?.fullName ?? null;
-        patch.guestEmail = customer?.email ?? null;
-      }
 
       await manager.update(Order, order.id, patch);
 
