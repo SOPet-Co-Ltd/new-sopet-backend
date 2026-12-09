@@ -255,7 +255,10 @@ export const storeOpsTools: SopetToolDefinition[] = [
       }
     `,
     variables: (args) => {
-      const { id, storeId: _storeId, ...input } = args;
+      const input = { ...args };
+      const id = input.id as string;
+      delete input.id;
+      delete input.storeId;
       return { id, input };
     },
     pick: 'updatePromotion',
@@ -364,7 +367,10 @@ export const storeOpsTools: SopetToolDefinition[] = [
       }
     `,
     variables: (args) => {
-      const { id, storeId: _storeId, ...input } = args;
+      const input = { ...args };
+      const id = input.id as string;
+      delete input.id;
+      delete input.storeId;
       return { id, input };
     },
     pick: 'updateSaleCampaign',
@@ -530,10 +536,9 @@ export const storeOpsTools: SopetToolDefinition[] = [
         updateReviewReply(input: $input) { id body reviewId }
       }
     `,
-    variables: (args) => {
-      const { storeId: _storeId, replyId, body } = args;
-      return { input: { replyId, body } };
-    },
+    variables: (args) => ({
+      input: { replyId: args.replyId, body: args.body },
+    }),
     pick: 'updateReviewReply',
   }),
   gqlTool({
