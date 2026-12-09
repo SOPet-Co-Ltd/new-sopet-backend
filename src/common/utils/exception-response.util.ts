@@ -48,6 +48,7 @@ export function responseFromHttpException(exception: HttpException): MappedExcep
       message?: string | string[];
       code?: string;
       details?: unknown;
+      promotionCode?: string;
     };
     if (Array.isArray(responseObj.message)) {
       message = responseObj.message.join(', ');
@@ -58,6 +59,13 @@ export function responseFromHttpException(exception: HttpException): MappedExcep
       code = responseObj.code;
     }
     details = responseObj.details;
+    if (responseObj.promotionCode) {
+      const base =
+        details && typeof details === 'object' && !Array.isArray(details)
+          ? (details as Record<string, unknown>)
+          : {};
+      details = { ...base, promotionCode: responseObj.promotionCode };
+    }
   }
 
   return { status, code, message, details };

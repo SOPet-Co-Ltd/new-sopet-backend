@@ -585,6 +585,9 @@ export class OrderType {
 
   @Field(() => OrderShippingAddressType, { nullable: true })
   shippingAddress?: OrderShippingAddressType | null;
+
+  @Field(() => [OrderPromotionUsageType], { nullable: true })
+  promotionUsages?: OrderPromotionUsageType[] | null;
 }
 
 @ObjectType()
@@ -1606,6 +1609,66 @@ export class PromotionEligibilityResult {
 export class ValidatePromotionsResult {
   @Field(() => [PromotionEligibilityResult])
   items!: PromotionEligibilityResult[];
+}
+
+@ObjectType()
+export class PreviewStackedPromotionItemType {
+  @Field()
+  id!: string;
+
+  @Field()
+  code!: string;
+
+  @Field()
+  name!: string;
+
+  @Field()
+  scope!: string;
+
+  @Field(() => String, { nullable: true })
+  storeId?: string | null;
+
+  @Field()
+  type!: string;
+
+  @Field(() => Float)
+  discountAmount!: number;
+
+  @Field(() => Int)
+  freeUnits!: number;
+}
+
+@ObjectType()
+export class PreviewStackedPromotionsResult {
+  @Field(() => Float)
+  discountAmount!: number;
+
+  @Field(() => Int)
+  freeUnits!: number;
+
+  @Field(() => [PreviewStackedPromotionItemType])
+  items!: PreviewStackedPromotionItemType[];
+}
+
+@ObjectType()
+export class OrderPromotionUsageType {
+  @Field()
+  promotionId!: string;
+
+  @Field()
+  code!: string;
+
+  @Field()
+  name!: string;
+
+  @Field()
+  scope!: string;
+
+  @Field(() => String, { nullable: true })
+  storeId?: string | null;
+
+  @Field(() => Float)
+  discountAmount!: number;
 }
 
 @ObjectType()

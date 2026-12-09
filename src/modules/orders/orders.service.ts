@@ -296,6 +296,7 @@ export class OrdersService {
       paymentMethod,
       promotionCode,
       platformPromotionCode,
+      platformPromotionCodes,
       storePromotionCodes,
       storeShipping,
       guestPhone,
@@ -431,14 +432,20 @@ export class OrdersService {
     let discountsByPromotionId: Record<string, number> = {};
 
     const codes = storePromotionCodes ?? (promotionCode ? [promotionCode] : []);
-    if (platformPromotionCode || codes.length) {
+    const resolvedPlatformCodes =
+      platformPromotionCodes !== undefined
+        ? platformPromotionCodes
+        : platformPromotionCode
+          ? [platformPromotionCode]
+          : [];
+    if (resolvedPlatformCodes.length > 0 || codes.length > 0) {
       const storeShippingFees = new Map(
         shippingRecords.map((record) => [record.storeId as string, Number(record.shippingFee)]),
       );
       const stacked = await this.promotionsService.applyStackedPromotions(
         subtotal,
         storeSubtotals,
-        platformPromotionCode,
+        resolvedPlatformCodes,
         codes,
         customerId
           ? { customerId }
@@ -671,6 +678,8 @@ export class OrdersService {
         'shippingAddress',
         'storeShippings',
         'statusHistory',
+        'promotionUsages',
+        'promotionUsages.promotion',
       ],
       // Soft-deleted variants remain joinable for extras (image / productId); options use snapshot.
       withDeleted: true,

@@ -613,7 +613,7 @@ describe('OrdersService', () => {
     expect(promotionsService.applyStackedPromotions).toHaveBeenCalledWith(
       223.2,
       expect.any(Map),
-      'SAVE10',
+      ['SAVE10'],
       [],
       { guestPhone: '0812345678' },
       {
@@ -682,7 +682,7 @@ describe('OrdersService', () => {
     expect(promotionsService.applyStackedPromotions).toHaveBeenCalledWith(
       100,
       expect.any(Map),
-      'ONCE',
+      ['ONCE'],
       [],
       { customerId: 'cust-linked', guestPhone: '0932937667' },
       expect.objectContaining({ mode: 'apply' }),
@@ -1464,7 +1464,7 @@ describe('OrdersService', () => {
     expect(promotionsService.applyStackedPromotions).toHaveBeenCalledWith(
       100,
       expect.any(Map),
-      'SAVE10',
+      ['SAVE10'],
       [],
       { guestPhone: '0812345678' },
       {
@@ -1523,7 +1523,7 @@ describe('OrdersService', () => {
     expect(promotionsService.applyStackedPromotions).toHaveBeenCalledWith(
       100,
       expect.any(Map),
-      'FREESHIP',
+      ['FREESHIP'],
       [],
       { guestPhone: '0812345678' },
       expect.objectContaining({

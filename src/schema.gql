@@ -484,6 +484,7 @@ input CreateOrderInput {
   notes: String
   paymentMethod: String!
   platformPromotionCode: String
+  platformPromotionCodes: [String!]
   promotionCode: String
   savedAddressId: String
   sessionId: String
@@ -898,6 +899,7 @@ type Mutation {
   createCustomerAddressAsAdmin(customerId: String!, input: CreateAddressInput!): SavedAddressType!
   createEmailContainer(input: CreateEmailContainerInput!): EmailContainerType!
   createOrder(input: CreateOrderInput!): OrderType!
+  previewStackedPromotions(input: PreviewStackedPromotionsInput!): PreviewStackedPromotionsResult!
   createPayment(input: CreatePaymentInput!): PaymentType!
   createPayout(input: CreatePayoutInput!): PayoutType!
   createPetType(input: CreatePetTypeInput!): PetTypeType!
@@ -1210,6 +1212,15 @@ type OrderTrackingType {
   total: Float!
 }
 
+type OrderPromotionUsageType {
+  code: String!
+  discountAmount: Float!
+  name: String!
+  promotionId: String!
+  scope: String!
+  storeId: String
+}
+
 type OrderType {
   createdAt: DateTime!
   discountAmount: Float!
@@ -1221,6 +1232,7 @@ type OrderType {
   items: [OrderItemType!]!
   orderNumber: String!
   paymentMethod: String!
+  promotionUsages: [OrderPromotionUsageType!]
   shippingAddress: OrderShippingAddressType
   shippingFee: Float!
   status: String!
@@ -1490,6 +1502,23 @@ type PromotionType {
   usageCount: Int!
   usageLimit: Int
   usagePerCustomer: Int!
+}
+
+type PreviewStackedPromotionItemType {
+  code: String!
+  discountAmount: Float!
+  freeUnits: Int!
+  id: String!
+  name: String!
+  scope: String!
+  storeId: String
+  type: String!
+}
+
+type PreviewStackedPromotionsResult {
+  discountAmount: Float!
+  freeUnits: Int!
+  items: [PreviewStackedPromotionItemType!]!
 }
 
 type PromotionValidationResult {
@@ -2496,6 +2525,21 @@ type UserProfile {
   profilePhotoUrl: String
   role: String!
   storeId: String
+}
+
+input PreviewStoreShippingFeeInput {
+  shippingFee: Float!
+  storeId: String!
+}
+
+input PreviewStackedPromotionsInput {
+  guestPhone: String
+  lines: [ValidatePromotionLineInput!]
+  platformPromotionCodes: [String!]
+  shippingFee: Float
+  storePromotionCodes: [String!]
+  storeShippingFees: [PreviewStoreShippingFeeInput!]
+  subtotal: Float!
 }
 
 input ValidatePromotionInput {

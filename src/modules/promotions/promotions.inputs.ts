@@ -134,6 +134,64 @@ export class ValidatePromotionsTargetInput {
 }
 
 @InputType()
+export class PreviewStoreShippingFeeInput {
+  @Field()
+  @IsUUID()
+  storeId!: string;
+
+  @Field(() => Float)
+  @IsNumber()
+  @Min(0)
+  shippingFee!: number;
+}
+
+@InputType()
+export class PreviewStackedPromotionsInput {
+  @Field(() => Float)
+  @IsNumber()
+  @Min(0)
+  subtotal!: number;
+
+  @Field(() => [String], { nullable: true })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  platformPromotionCodes?: string[];
+
+  @Field(() => [String], { nullable: true })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  storePromotionCodes?: string[];
+
+  @Field(() => [ValidatePromotionLineInput], { nullable: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_VALIDATE_PROMOTION_LINES)
+  @ValidateNested({ each: true })
+  @Type(() => ValidatePromotionLineInput)
+  lines?: ValidatePromotionLineInput[];
+
+  @Field(() => Float, { nullable: true })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  shippingFee?: number;
+
+  @Field(() => [PreviewStoreShippingFeeInput], { nullable: true })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => PreviewStoreShippingFeeInput)
+  storeShippingFees?: PreviewStoreShippingFeeInput[];
+
+  @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
+  guestPhone?: string;
+}
+
+@InputType()
 export class ValidatePromotionsInput {
   @Field(() => [ValidatePromotionsTargetInput])
   @IsArray()
