@@ -49,6 +49,7 @@ describe('OrdersService', () => {
     findOne: jest.Mock;
     update: jest.Mock;
     increment: jest.Mock;
+    query: jest.Mock;
   };
 
   const variant = {
@@ -137,6 +138,12 @@ describe('OrdersService', () => {
       findOne: jest.fn().mockResolvedValue(variant),
       update: jest.fn(),
       increment: jest.fn(),
+      query: jest.fn(async (sql: string) => {
+        if (typeof sql === 'string' && sql.includes('pg_advisory_xact_lock')) {
+          return [];
+        }
+        return [];
+      }),
     };
 
     dataSource = {
@@ -316,10 +323,13 @@ describe('OrdersService', () => {
   });
 
   it('creates order on happy path', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-10T05:00:00.000Z'));
+
     variantRepository.findOne.mockResolvedValue(variant);
     const savedOrder = {
       id: 'ord-1',
-      orderNumber: 'ORD-TEST',
+      orderNumber: '101226A01',
       status: OrderStatus.PENDING_PAYMENT,
       subtotal: 200,
       total: 200,
@@ -346,11 +356,14 @@ describe('OrdersService', () => {
     expect(mockManager.create).toHaveBeenCalledWith(
       Order,
       expect.objectContaining({
+        orderNumber: '101226A01',
         guestPhone: '0812345678',
         guestPayTokenHash: expect.stringMatching(/^[a-f0-9]{64}$/),
         guestPayTokenExpiresAt: expect.any(Date),
       }),
     );
+    expect(mockManager.query).toHaveBeenCalled();
+    jest.useRealTimers();
     expect(orderAuditLogsService.append).toHaveBeenCalledWith(
       mockManager,
       expect.objectContaining({
@@ -361,6 +374,68 @@ describe('OrdersService', () => {
     );
     expect(result.id).toBe('ord-1');
     expect(result.guestPayToken).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('increments Bangkok daily order number from the latest code that day', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-10T05:00:00.000Z'));
+    mockManager.query = jest.fn(async (sql: string) => {
+      if (sql.includes('pg_advisory_xact_lock')) {
+        return [];
+      }
+      return [{ order_number: '101226A03' }];
+    });
+    variantRepository.findOne.mockResolvedValue(variant);
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-1',
+      orderNumber: '101226A04',
+      status: OrderStatus.PENDING_PAYMENT,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+
+    await service.create(
+      {
+        items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+        paymentMethod: 'promptpay',
+        guestPhone: '+66812345678',
+        shippingAddress,
+      },
+      undefined,
+    );
+
+    expect(mockManager.create).toHaveBeenCalledWith(
+      Order,
+      expect.objectContaining({ orderNumber: '101226A04' }),
+    );
+    jest.useRealTimers();
+  });
+
+  it('rejects create when daily order numbers are exhausted', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-10T05:00:00.000Z'));
+    mockManager.query = jest.fn(async (sql: string) => {
+      if (sql.includes('pg_advisory_xact_lock')) {
+        return [];
+      }
+      return [{ order_number: '101226z99' }];
+    });
+    variantRepository.findOne.mockResolvedValue(variant);
+
+    await expect(
+      service.create(
+        {
+          items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+          paymentMethod: 'promptpay',
+          guestPhone: '+66812345678',
+          shippingAddress,
+        },
+        undefined,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'ORDER_NUMBER_EXHAUSTED' } });
+    jest.useRealTimers();
   });
 
   it('does not issue guest pay token for authenticated createOrder', async () => {

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Order, OrderStatus, PaymentMethod } from '../../database/entities/order.entity';
 import { Payment } from '../../database/entities/payment.entity';
 import { FulfillmentStatus, OrderItem } from '../../database/entities/order-item.entity';
@@ -64,6 +64,14 @@ import {
   OrderAuditActorType,
   OrderAuditEventType,
 } from '../order-audit-logs/order-audit-log.constants';
+import {
+  advisoryLockKeyForDayPrefix,
+  dailyOrderNumberFromIndex,
+  DailyOrderNumberExhaustedError,
+  formatBangkokDayPrefix,
+  nextDailyOrderNumberIndex,
+  parseDailyOrderNumberIndex,
+} from './order-number';
 
 export interface StoreShippingSelection {
   storeId: string;
@@ -120,10 +128,40 @@ export class OrdersService {
     private beamRefundService: BeamRefundService,
   ) {}
 
-  private generateOrderNumber(): string {
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-    return `ORD-${timestamp}-${random}`;
+  private async allocateOrderNumber(manager: EntityManager): Promise<string> {
+    const dayPrefix = formatBangkokDayPrefix(new Date());
+    const lockKey = advisoryLockKeyForDayPrefix(dayPrefix);
+
+    await manager.query('SELECT pg_advisory_xact_lock($1::bigint)', [lockKey]);
+
+    const pattern = `^${dayPrefix}[A-Za-z][0-9]{2}$`;
+    const rows: Array<{ order_number: string }> = await manager.query(
+      `SELECT order_number
+       FROM orders
+       WHERE order_number ~ $1
+       ORDER BY ascii(substring(order_number from 7 for 1)) DESC,
+                substring(order_number from 8 for 2)::int DESC
+       LIMIT 1`,
+      [pattern],
+    );
+
+    const lastNumber = rows[0]?.order_number ?? null;
+    const lastIndex = lastNumber ? parseDailyOrderNumberIndex(lastNumber, dayPrefix) : null;
+
+    let nextIndex: number;
+    try {
+      nextIndex = nextDailyOrderNumberIndex(lastIndex);
+    } catch (error) {
+      if (error instanceof DailyOrderNumberExhaustedError) {
+        throw new BadRequestException({
+          code: 'ORDER_NUMBER_EXHAUSTED',
+          message: 'Daily order number capacity reached',
+        });
+      }
+      throw error;
+    }
+
+    return dailyOrderNumberFromIndex(dayPrefix, nextIndex);
   }
 
   private resolveAmphoe(shippingAddress: ShippingAddressDto): string {
@@ -477,8 +515,9 @@ export class OrdersService {
     const guestPayTokenIssue = !customerId && normalizedGuestPhone ? issueGuestPayToken() : null;
 
     const orderId = await this.dataSource.transaction(async (manager) => {
+      const orderNumber = await this.allocateOrderNumber(manager);
       const order = manager.create(Order, {
-        orderNumber: this.generateOrderNumber(),
+        orderNumber,
         customerId: linkedCustomerId,
         guestPhone: normalizedGuestPhone ?? null,
         guestName: guestName ?? null,
