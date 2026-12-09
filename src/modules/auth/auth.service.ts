@@ -554,6 +554,51 @@ export class AuthService {
     return { user };
   }
 
+  /**
+   * Issues vendor JWTs for API-key MCP (in-process only — not exposed via GraphQL).
+   */
+  async issueVendorSessionTokensForStore(
+    userId: string,
+    storeId: string,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
+    const user = await this.userRepository.findOne({
+      where: { id: userId, isActive: true },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found',
+      });
+    }
+
+    if (user.role !== UserRole.VENDOR) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'API key MCP requires a vendor account',
+      });
+    }
+
+    const hasAccess = await this.userHasStoreAccess(userId, storeId);
+    if (!hasAccess) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You do not have access to this store',
+      });
+    }
+
+    const payload: Omit<JwtPayload, 'type'> = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      storeId,
+      ver: user.tokenVersion ?? 0,
+    };
+
+    const { accessToken, refreshToken } = await this.generateTokens(payload);
+    return { accessToken, refreshToken };
+  }
+
   async switchStore(
     userId: string,
     storeId: string,

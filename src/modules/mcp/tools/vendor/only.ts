@@ -90,12 +90,80 @@ export const vendorOnlyTools: SopetToolDefinition[] = [
         }
       }
     `,
-    variables: (args, ctx) => ({
-      storeId: ctx.sessions.vendorStoreId() ?? args.storeId,
-      page: args.page ?? 1,
-      limit: args.limit ?? 20,
-      search: args.search,
-    }),
+    variables: (args, ctx) => {
+      const sessionStoreId = ctx.sessions.vendorStoreId();
+      if (
+        args.storeId &&
+        typeof args.storeId === 'string' &&
+        sessionStoreId &&
+        args.storeId !== sessionStoreId
+      ) {
+        throw new Error('storeId does not match the authenticated store');
+      }
+      return {
+        storeId: sessionStoreId ?? args.storeId,
+        page: args.page ?? 1,
+        limit: args.limit ?? 20,
+        search: args.search,
+      };
+    },
     pick: 'vendorCustomers',
+  }),
+  gqlTool({
+    name: 'vendor_get_customer',
+    description: 'Get one customer who ordered from the vendor session store.',
+    role: 'vendor',
+    inputSchema: {
+      id: z.string().uuid(),
+      storeId: z.string().uuid().optional(),
+    },
+    query: `
+      query VendorCustomer($id: String!, $storeId: String) {
+        vendorCustomer(id: $id, storeId: $storeId) { id email fullName }
+      }
+    `,
+    variables: (args, ctx) => {
+      const sessionStoreId = ctx.sessions.vendorStoreId();
+      if (
+        args.storeId &&
+        typeof args.storeId === 'string' &&
+        sessionStoreId &&
+        args.storeId !== sessionStoreId
+      ) {
+        throw new Error('storeId does not match the authenticated store');
+      }
+      return { id: args.id, storeId: sessionStoreId ?? args.storeId };
+    },
+    pick: 'vendorCustomer',
+  }),
+  gqlTool({
+    name: 'vendor_get_customer_detail',
+    description: 'Get customer detail and insights for the vendor session store.',
+    role: 'vendor',
+    inputSchema: {
+      id: z.string().uuid(),
+      storeId: z.string().uuid().optional(),
+    },
+    query: `
+      query VendorCustomerDetail($id: String!, $storeId: String) {
+        vendorCustomerDetail(id: $id, storeId: $storeId) {
+          id email fullName
+          insights { orderCount totalSpent lastOrderAt }
+        }
+      }
+    `,
+    variables: (args, ctx) => {
+      const sessionStoreId = ctx.sessions.vendorStoreId();
+      if (
+        args.storeId &&
+        typeof args.storeId === 'string' &&
+        sessionStoreId &&
+        args.storeId !== sessionStoreId
+      ) {
+        throw new Error('storeId does not match the authenticated store');
+      }
+      return { id: args.id, storeId: sessionStoreId ?? args.storeId };
+    },
+    pick: 'vendorCustomerDetail',
   }),
 ];
