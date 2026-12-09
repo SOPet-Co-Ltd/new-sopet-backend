@@ -341,9 +341,7 @@ export class PromotionsService {
     options?: ValidateCodeOptions,
   ): Promise<ValidateCodeResult> {
     const mode = options?.mode ?? 'apply';
-    const promotion = await this.promotionRepository.findOne({
-      where: { code, isActive: true, deletedAt: IsNull() },
-    });
+    const promotion = await this.findActivePromotionByCode(code);
 
     if (!promotion) {
       throw new BadRequestException({ code: 'INVALID_PROMOTION', message: 'Invalid promo code' });
@@ -813,6 +811,27 @@ export class PromotionsService {
     }
   }
 
+  private async findActivePromotionByCode(code: string): Promise<Promotion | null> {
+    const normalized = code.trim().toUpperCase();
+    const exact = await this.promotionRepository.findOne({
+      where: { code: normalized, isActive: true, deletedAt: IsNull() },
+    });
+    if (exact) {
+      return exact;
+    }
+
+    const builder = this.promotionRepository.createQueryBuilder('promotion');
+    if (builder == null) {
+      return null;
+    }
+
+    return builder
+      .where('UPPER(promotion.code) = :code', { code: normalized })
+      .andWhere('promotion.is_active = :isActive', { isActive: true })
+      .andWhere('promotion.deleted_at IS NULL')
+      .getOne();
+  }
+
   private async resolveStackPromotionEntries(
     rawCodes: string[],
     expectedScope: PromotionScope,
@@ -821,9 +840,7 @@ export class PromotionsService {
     const entries: Array<{ code: string; inputIndex: number; promotion: Promotion }> = [];
     for (let inputIndex = 0; inputIndex < rawCodes.length; inputIndex += 1) {
       const code = rawCodes[inputIndex];
-      const promotion = await this.promotionRepository.findOne({
-        where: { code, isActive: true, deletedAt: IsNull() },
-      });
+      const promotion = await this.findActivePromotionByCode(code);
       if (!promotion) {
         throw new BadRequestException({
           code: 'INVALID_PROMOTION',

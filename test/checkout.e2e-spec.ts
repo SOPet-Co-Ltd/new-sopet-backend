@@ -84,6 +84,7 @@ describe('Checkout flow (integration)', () => {
         findOne: jest.fn().mockResolvedValue(variant),
         update: jest.fn(),
         increment: jest.fn(),
+        query: jest.fn().mockResolvedValue([]),
       };
 
       ordersService = new OrdersService(
