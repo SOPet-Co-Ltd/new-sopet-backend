@@ -18,6 +18,9 @@ export function withStoreId(
     if (!storeId) {
       throw new Error('Vendor session has no store. Set SOPET_VENDOR_STORE_ID.');
     }
+    if (args.storeId && typeof args.storeId === 'string' && args.storeId !== storeId) {
+      throw new Error('storeId does not match the authenticated store');
+    }
     return { ...args, storeId };
   }
   if (!args.storeId || typeof args.storeId !== 'string') {
