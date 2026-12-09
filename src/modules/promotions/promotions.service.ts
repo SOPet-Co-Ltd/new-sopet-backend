@@ -820,17 +820,8 @@ export class PromotionsService {
       return exact;
     }
 
-    const createQueryBuilder = this.promotionRepository.createQueryBuilder;
-    if (typeof createQueryBuilder !== 'function') {
-      return null;
-    }
-    const builder = createQueryBuilder.call(this.promotionRepository, 'promotion');
-    if (
-      !builder ||
-      typeof builder.where !== 'function' ||
-      typeof builder.andWhere !== 'function' ||
-      typeof builder.getOne !== 'function'
-    ) {
+    const builder = this.promotionRepository.createQueryBuilder('promotion');
+    if (builder == null) {
       return null;
     }
 
