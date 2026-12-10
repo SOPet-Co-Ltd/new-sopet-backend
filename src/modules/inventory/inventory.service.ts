@@ -163,6 +163,21 @@ export class InventoryService {
     return { saleQty, returnQty };
   }
 
+  /**
+   * Quantity still to return for an order variant. Uses SALE/RETURN ledger when present;
+   * otherwise falls back to order line quantity (e.g. stale-cancel e2e seeds).
+   */
+  private async getUnrestoredQuantity(
+    orderId: string,
+    variantId: string,
+    orderedQty: number,
+    manager: EntityManager,
+  ): Promise<number> {
+    const { saleQty, returnQty } = await this.sumOrderVariantMovements(orderId, variantId, manager);
+    const baseQty = saleQty > 0 ? saleQty : orderedQty;
+    return Math.max(0, baseQty - returnQty);
+  }
+
   private async restoreStockForItems(
     orderId: string,
     items: OrderItem[],
@@ -175,16 +190,24 @@ export class InventoryService {
 
     let restoredAny = false;
     const pendingRestoreByVariant = new Map<string, number>();
+    const orderedQtyByVariant = new Map<string, number>();
+    for (const item of items) {
+      orderedQtyByVariant.set(
+        item.variantId,
+        (orderedQtyByVariant.get(item.variantId) ?? 0) + item.quantity,
+      );
+    }
 
     for (const item of items) {
       let unrestoredSale = pendingRestoreByVariant.get(item.variantId);
       if (unrestoredSale === undefined) {
-        const { saleQty, returnQty } = await this.sumOrderVariantMovements(
+        const orderedQty = orderedQtyByVariant.get(item.variantId) ?? 0;
+        unrestoredSale = await this.getUnrestoredQuantity(
           orderId,
           item.variantId,
+          orderedQty,
           manager,
         );
-        unrestoredSale = Math.max(0, saleQty - returnQty);
         pendingRestoreByVariant.set(item.variantId, unrestoredSale);
       }
 
