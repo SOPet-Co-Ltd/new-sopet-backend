@@ -133,3 +133,52 @@ export function isReopeningFromTerminal(
     nextStatus !== OrderStatus.ON_HOLD
   );
 }
+
+const ALREADY_FULFILLING = new Set<OrderStatus>([
+  OrderStatus.PAID,
+  OrderStatus.PROCESSING,
+  OrderStatus.ON_HOLD,
+  OrderStatus.SHIPPED,
+  OrderStatus.DELIVERED,
+]);
+
+/**
+ * Status override must not invent payment success, and must not start fulfillment
+ * while the order is still unpaid (that blocks mark-paid / bank confirmation).
+ */
+export function orderStatusChangeRequiresSuccessfulPayment(
+  previousStatus: OrderStatus,
+  nextStatus: OrderStatus,
+): boolean {
+  if (previousStatus === nextStatus) {
+    return false;
+  }
+  if (nextStatus === OrderStatus.PAID) {
+    return true;
+  }
+  if (
+    nextStatus === OrderStatus.PROCESSING ||
+    nextStatus === OrderStatus.SHIPPED ||
+    nextStatus === OrderStatus.DELIVERED
+  ) {
+    return !ALREADY_FULFILLING.has(previousStatus);
+  }
+  return false;
+}
+
+export function assertPaymentSuccessfulForOrderStatus(
+  previousStatus: OrderStatus,
+  nextStatus: OrderStatus,
+  paymentStatus: string | null,
+): void {
+  if (!orderStatusChangeRequiresSuccessfulPayment(previousStatus, nextStatus)) {
+    return;
+  }
+  if (paymentStatus === 'paid') {
+    return;
+  }
+  throw new BadRequestException({
+    code: 'PAYMENT_NOT_SUCCESSFUL',
+    message: 'Order cannot move to this status until the payment is already successful',
+  });
+}

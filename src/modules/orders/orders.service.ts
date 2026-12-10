@@ -74,7 +74,9 @@ import {
 } from './order-number';
 import {
   applyAdminStatusToOrderItems,
+  assertPaymentSuccessfulForOrderStatus,
   isReopeningFromTerminal,
+  orderStatusChangeRequiresSuccessfulPayment,
   parseAdminShipmentInput,
 } from './admin-order-status.util';
 
@@ -1452,6 +1454,14 @@ export class OrdersService {
         code: 'BEAM_PAYMENT_NOT_MANUAL',
         message: 'Beam payments are confirmed only by the Beam payment callback',
       });
+    }
+
+    if (orderStatusChangeRequiresSuccessfulPayment(previousStatus, status)) {
+      const payment = await this.dataSource.getRepository(Payment).findOne({
+        where: { orderId: id },
+        order: { createdAt: 'DESC' },
+      });
+      assertPaymentSuccessfulForOrderStatus(previousStatus, status, payment?.status ?? null);
     }
 
     assertNotManualHoldTransition(previousStatus, status);

@@ -3,6 +3,7 @@ import { OrderStatus } from '../../database/entities/enums/order.enums';
 import { FulfillmentStatus, OrderItem } from '../../database/entities/order-item.entity';
 import {
   applyAdminStatusToOrderItems,
+  assertPaymentSuccessfulForOrderStatus,
   isReopeningFromTerminal,
   parseAdminShipmentInput,
 } from './admin-order-status.util';
@@ -90,5 +91,37 @@ describe('admin-order-status.util', () => {
     expect(isReopeningFromTerminal(OrderStatus.CANCELLED, OrderStatus.PAID)).toBe(true);
     expect(isReopeningFromTerminal(OrderStatus.PAID, OrderStatus.PROCESSING)).toBe(false);
     expect(isReopeningFromTerminal(OrderStatus.CANCELLED, OrderStatus.CANCELLED)).toBe(false);
+  });
+
+  it('allows paid only when the payment is already successful', () => {
+    expect(() =>
+      assertPaymentSuccessfulForOrderStatus(OrderStatus.PENDING_PAYMENT, OrderStatus.PAID, 'paid'),
+    ).not.toThrow();
+    expect(() =>
+      assertPaymentSuccessfulForOrderStatus(
+        OrderStatus.PENDING_PAYMENT,
+        OrderStatus.PAID,
+        'pending',
+      ),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      assertPaymentSuccessfulForOrderStatus(OrderStatus.CANCELLED, OrderStatus.PAID, 'refunded'),
+    ).toThrow(BadRequestException);
+  });
+
+  it('blocks fulfillment from an unpaid order and allows it after payment', () => {
+    expect(() =>
+      assertPaymentSuccessfulForOrderStatus(
+        OrderStatus.PENDING_PAYMENT,
+        OrderStatus.PROCESSING,
+        'pending',
+      ),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      assertPaymentSuccessfulForOrderStatus(OrderStatus.PAID, OrderStatus.SHIPPED, null),
+    ).not.toThrow();
+    expect(() =>
+      assertPaymentSuccessfulForOrderStatus(OrderStatus.PAID, OrderStatus.CANCELLED, 'pending'),
+    ).not.toThrow();
   });
 });

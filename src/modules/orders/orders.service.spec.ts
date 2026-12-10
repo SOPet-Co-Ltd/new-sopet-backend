@@ -154,6 +154,7 @@ describe('OrdersService', () => {
       getRepository: jest.fn().mockReturnValue({
         save: jest.fn(async (entity: unknown) => entity),
         count: jest.fn().mockResolvedValue(0),
+        findOne: jest.fn().mockResolvedValue(null),
       }),
     };
 
@@ -1093,7 +1094,7 @@ describe('OrdersService', () => {
     const order = {
       id: 'ord-1',
       orderNumber: 'ORD-1',
-      status: OrderStatus.PENDING_PAYMENT,
+      status: OrderStatus.PAID,
       items: [],
       shippingAddress: {},
       storeShippings: [],
@@ -1135,7 +1136,7 @@ describe('OrdersService', () => {
     expect(order.status).toBe(OrderStatus.PENDING_PAYMENT);
   });
 
-  it('still lets admin mark a pending COD order paid', async () => {
+  it('rejects setting a pending COD order to paid when payment is not successful', async () => {
     const order = {
       id: 'ord-1',
       status: OrderStatus.PENDING_PAYMENT,
@@ -1147,13 +1148,31 @@ describe('OrdersService', () => {
     };
     orderRepository.findOne.mockResolvedValue(order);
 
-    const updated = await service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1');
-
-    expect(updated.status).toBe(OrderStatus.PAID);
-    expect(dataSource.transaction).toHaveBeenCalled();
+    await expect(service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1')).rejects.toMatchObject({
+      response: { code: 'PAYMENT_NOT_SUCCESSFUL' },
+    });
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+    expect(order.status).toBe(OrderStatus.PENDING_PAYMENT);
   });
 
-  it('updates order status and notifies', async () => {
+  it('rejects starting fulfillment while payment is still pending', async () => {
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-1',
+      status: OrderStatus.PENDING_PAYMENT,
+      paymentMethod: PaymentMethod.COD,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+
+    await expect(
+      service.updateStatus('ord-1', OrderStatus.PROCESSING, 'admin-1'),
+    ).rejects.toMatchObject({ response: { code: 'PAYMENT_NOT_SUCCESSFUL' } });
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('updates order status and notifies when payment is already successful', async () => {
     const order = {
       id: 'ord-1',
       status: OrderStatus.PENDING_PAYMENT,
@@ -1163,6 +1182,11 @@ describe('OrdersService', () => {
       statusHistory: [],
     };
     orderRepository.findOne.mockResolvedValue(order);
+    dataSource.getRepository.mockReturnValue({
+      save: jest.fn(async (entity: unknown) => entity),
+      count: jest.fn().mockResolvedValue(0),
+      findOne: jest.fn().mockResolvedValue({ status: 'paid' }),
+    });
 
     const updated = await service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1');
 
@@ -1398,6 +1422,11 @@ describe('OrdersService', () => {
         statusHistory: [],
       };
       orderRepository.findOne.mockResolvedValue(order);
+      dataSource.getRepository.mockReturnValue({
+        save: jest.fn(async (entity: unknown) => entity),
+        count: jest.fn().mockResolvedValue(0),
+        findOne: jest.fn().mockResolvedValue({ status: 'paid' }),
+      });
 
       await service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1');
 
@@ -1408,6 +1437,28 @@ describe('OrdersService', () => {
         'Order stock re-deducted after admin status reopen',
       );
       expect(inventoryService.restoreOrderStock).not.toHaveBeenCalled();
+    });
+
+    it('refuses to reopen a cancelled order to paid when the payment is no longer successful', async () => {
+      orderRepository.findOne.mockResolvedValue({
+        id: 'ord-1',
+        status: OrderStatus.CANCELLED,
+        paymentMethod: PaymentMethod.PROMPTPAY,
+        paidAt: new Date('2026-01-01'),
+        items: [],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      });
+      dataSource.getRepository.mockReturnValue({
+        findOne: jest.fn().mockResolvedValue({ status: 'refunded' }),
+        count: jest.fn().mockResolvedValue(0),
+      });
+
+      await expect(
+        service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1'),
+      ).rejects.toMatchObject({ response: { code: 'PAYMENT_NOT_SUCCESSFUL' } });
+      expect(dataSource.transaction).not.toHaveBeenCalled();
     });
 
     it('requires tracking when admin sets status to shipped', async () => {

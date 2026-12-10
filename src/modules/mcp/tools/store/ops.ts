@@ -57,7 +57,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
     query: `
       query VendorOrders($storeId: String!, $page: Int, $limit: Int, $status: String, $search: String) {
         vendorOrders(storeId: $storeId, page: $page, limit: $limit, status: $status, search: $search) {
-          items { id orderNumber status paymentStatus totalAmount createdAt }
+          items { id orderNumber status paymentMethod total createdAt }
           pagination { page limit total totalPages }
         }
       }
@@ -82,7 +82,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
     query: `
       query VendorOrder($storeId: String!, $id: String!) {
         vendorOrder(storeId: $storeId, id: $id) {
-          id orderNumber status paymentStatus totalAmount createdAt
+          id orderNumber status paymentMethod total createdAt
         }
       }
     `,
@@ -145,7 +145,8 @@ export const storeOpsTools: SopetToolDefinition[] = [
   }),
   gqlTool({
     name: 'store_mark_order_paid',
-    description: 'Mark a vendor order as paid (manual payment confirmation).',
+    description:
+      'Confirm a pending COD order as paid. Beam and bank-transfer orders are rejected; those become paid only after the payment itself succeeds.',
     role: 'store',
     writes: true,
     inputSchema: {
@@ -154,7 +155,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
     },
     query: `
       mutation MarkVendorOrderPaid($storeId: String, $orderId: String!) {
-        markVendorOrderPaid(storeId: $storeId, orderId: $orderId) { id status paymentStatus }
+        markVendorOrderPaid(storeId: $storeId, orderId: $orderId) { id orderNumber status }
       }
     `,
     pick: 'markVendorOrderPaid',
