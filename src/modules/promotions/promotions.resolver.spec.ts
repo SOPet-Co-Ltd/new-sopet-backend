@@ -55,7 +55,11 @@ describe('PromotionsResolver.validatePromotion', () => {
 
   it('maps soft eligibility reason and freeUnits without throwing (ADR Decision 5)', async () => {
     promotionsService.validateCode.mockResolvedValue({
-      promotion: { code: 'NEWCUST', name: 'New customer' },
+      promotion: {
+        code: 'NEWCUST',
+        name: 'New customer',
+        type: PromotionType.PERCENTAGE,
+      },
       discountAmount: 0,
       freeUnits: 0,
       ineligibilityReason: 'GUEST',
@@ -73,6 +77,7 @@ describe('PromotionsResolver.validatePromotion', () => {
     expect(result).toEqual({
       code: 'NEWCUST',
       name: 'New customer',
+      type: PromotionType.PERCENTAGE,
       discountAmount: 0,
       ineligibilityReason: 'GUEST',
       freeUnits: 0,
