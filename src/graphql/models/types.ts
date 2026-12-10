@@ -1570,6 +1570,9 @@ export class PromotionValidationResult {
   @Field()
   name!: string;
 
+  @Field()
+  type!: string;
+
   @Field(() => Float)
   discountAmount!: number;
 

@@ -88,6 +88,7 @@ export class PromotionsResolver {
     return {
       code: promotion.code,
       name: promotion.name,
+      type: promotion.type,
       discountAmount,
       ineligibilityReason: ineligibilityReason ?? null,
       freeUnits: freeUnits ?? 0,
