@@ -77,6 +77,30 @@ describe('InventoryService', () => {
     );
   });
 
+  it('restores stock when order reserved without SALE ledger rows', async () => {
+    manager.find.mockImplementation((entity: unknown) => {
+      if (entity === OrderItem) {
+        return Promise.resolve([
+          { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 2 },
+        ]);
+      }
+      if (entity === InventoryTransaction) {
+        return Promise.resolve([]);
+      }
+      return Promise.resolve([]);
+    });
+    manager.findOne.mockResolvedValue({ id: 'var-1', stockQuantity: 8 });
+    manager.update.mockResolvedValue(undefined);
+    manager.save.mockResolvedValue(undefined);
+
+    const restored = await service.restoreOrderStock('order-1', manager as never, 'Stale cancel');
+
+    expect(restored).toBe(true);
+    expect(manager.update).toHaveBeenCalledWith(ProductVariant, 'var-1', {
+      stockQuantity: 10,
+    });
+  });
+
   it('is idempotent when stock was already restored', async () => {
     manager.find.mockImplementation((entity: unknown) => {
       if (entity === OrderItem) {
