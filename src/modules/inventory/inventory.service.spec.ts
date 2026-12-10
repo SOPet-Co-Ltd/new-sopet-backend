@@ -110,7 +110,7 @@ describe('InventoryService', () => {
 
   describe('restoreItemStock', () => {
     it('restores stock only for the given item ids', async () => {
-      manager.find.mockImplementation((entity: unknown, opts?: { where?: { id?: unknown } }) => {
+      manager.find.mockImplementation((entity: unknown) => {
         if (entity === OrderItem) {
           return Promise.resolve([
             { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 2 },
