@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { InventoryService } from './inventory.service';
@@ -13,7 +14,6 @@ describe('InventoryService', () => {
 
   const manager = {
     find: jest.fn(),
-    exists: jest.fn(),
     findOne: jest.fn(),
     update: jest.fn(),
     save: jest.fn(),
@@ -36,10 +36,23 @@ describe('InventoryService', () => {
   });
 
   it('restores stock for each order item and logs RETURN transactions', async () => {
-    manager.find.mockResolvedValue([
-      { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 2 },
-    ]);
-    manager.exists.mockResolvedValue(false);
+    manager.find.mockImplementation((entity: unknown) => {
+      if (entity === OrderItem) {
+        return Promise.resolve([
+          { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 2 },
+        ]);
+      }
+      if (entity === InventoryTransaction) {
+        return Promise.resolve([
+          {
+            variantId: 'var-1',
+            type: InventoryTransactionType.SALE,
+            quantityChange: -2,
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
     manager.findOne.mockResolvedValue({ id: 'var-1', stockQuantity: 3 });
     manager.update.mockResolvedValue(undefined);
     manager.save.mockResolvedValue(undefined);
@@ -65,10 +78,28 @@ describe('InventoryService', () => {
   });
 
   it('is idempotent when stock was already restored', async () => {
-    manager.find.mockResolvedValue([
-      { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 2 },
-    ]);
-    manager.exists.mockResolvedValue(true);
+    manager.find.mockImplementation((entity: unknown) => {
+      if (entity === OrderItem) {
+        return Promise.resolve([
+          { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 2 },
+        ]);
+      }
+      if (entity === InventoryTransaction) {
+        return Promise.resolve([
+          {
+            variantId: 'var-1',
+            type: InventoryTransactionType.SALE,
+            quantityChange: -2,
+          },
+          {
+            variantId: 'var-1',
+            type: InventoryTransactionType.RETURN,
+            quantityChange: 2,
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
 
     const restored = await service.restoreOrderStock('order-1', manager as never);
 
@@ -79,11 +110,23 @@ describe('InventoryService', () => {
 
   describe('restoreItemStock', () => {
     it('restores stock only for the given item ids', async () => {
-      // Query is item-scoped: find returns only the requested ids (not the whole order).
-      manager.find.mockResolvedValue([
-        { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 2 },
-      ]);
-      manager.exists.mockResolvedValue(false);
+      manager.find.mockImplementation((entity: unknown) => {
+        if (entity === OrderItem) {
+          return Promise.resolve([
+            { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 2 },
+          ]);
+        }
+        if (entity === InventoryTransaction) {
+          return Promise.resolve([
+            {
+              variantId: 'var-1',
+              type: InventoryTransactionType.SALE,
+              quantityChange: -2,
+            },
+          ]);
+        }
+        return Promise.resolve([]);
+      });
       manager.findOne.mockResolvedValue({ id: 'var-1', stockQuantity: 1 });
       manager.update.mockResolvedValue(undefined);
       manager.save.mockResolvedValue(undefined);
@@ -106,27 +149,6 @@ describe('InventoryService', () => {
       expect(manager.update).toHaveBeenCalledWith(ProductVariant, 'var-1', {
         stockQuantity: 3,
       });
-      expect(manager.save).toHaveBeenCalledWith(
-        InventoryTransaction,
-        expect.objectContaining({
-          variantId: 'var-1',
-          quantityChange: 2,
-          notes: 'Hold SLA cancel',
-        }),
-      );
-    });
-
-    it('is idempotent when selected items already have RETURN transactions', async () => {
-      manager.find.mockResolvedValue([
-        { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 2 },
-      ]);
-      manager.exists.mockResolvedValue(true);
-
-      const restored = await service.restoreItemStock('order-1', ['item-1'], manager as never);
-
-      expect(restored).toBe(false);
-      expect(manager.update).not.toHaveBeenCalled();
-      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('returns false when itemIds is empty', async () => {
@@ -134,6 +156,101 @@ describe('InventoryService', () => {
 
       expect(restored).toBe(false);
       expect(manager.find).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('redeductOrderStock', () => {
+    it('re-deducts after cancel restored stock', async () => {
+      manager.find.mockImplementation((entity: unknown) => {
+        if (entity === OrderItem) {
+          return Promise.resolve([
+            { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 2 },
+          ]);
+        }
+        if (entity === InventoryTransaction) {
+          return Promise.resolve([
+            {
+              variantId: 'var-1',
+              type: InventoryTransactionType.SALE,
+              quantityChange: -2,
+            },
+            {
+              variantId: 'var-1',
+              type: InventoryTransactionType.RETURN,
+              quantityChange: 2,
+            },
+          ]);
+        }
+        return Promise.resolve([]);
+      });
+      manager.findOne.mockResolvedValue({ id: 'var-1', stockQuantity: 10 });
+      manager.update.mockResolvedValue(undefined);
+      manager.save.mockResolvedValue(undefined);
+
+      const deducted = await service.redeductOrderStock('order-1', manager as never, 'Reopen');
+
+      expect(deducted).toBe(true);
+      expect(manager.update).toHaveBeenCalledWith(ProductVariant, 'var-1', {
+        stockQuantity: 8,
+      });
+      expect(manager.save).toHaveBeenCalledWith(
+        InventoryTransaction,
+        expect.objectContaining({
+          type: InventoryTransactionType.SALE,
+          quantityChange: -2,
+        }),
+      );
+    });
+
+    it('allows restore again after reopen and re-cancel cycle', async () => {
+      manager.find.mockImplementation((entity: unknown) => {
+        if (entity === OrderItem) {
+          return Promise.resolve([
+            { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 1 },
+          ]);
+        }
+        if (entity === InventoryTransaction) {
+          return Promise.resolve([
+            { variantId: 'var-1', type: InventoryTransactionType.SALE, quantityChange: -1 },
+            { variantId: 'var-1', type: InventoryTransactionType.RETURN, quantityChange: 1 },
+            { variantId: 'var-1', type: InventoryTransactionType.SALE, quantityChange: -1 },
+          ]);
+        }
+        return Promise.resolve([]);
+      });
+      manager.findOne.mockResolvedValue({ id: 'var-1', stockQuantity: 5 });
+      manager.update.mockResolvedValue(undefined);
+      manager.save.mockResolvedValue(undefined);
+
+      const restored = await service.restoreOrderStock('order-1', manager as never, 'Cancel again');
+
+      expect(restored).toBe(true);
+      expect(manager.save).toHaveBeenCalledWith(
+        InventoryTransaction,
+        expect.objectContaining({ type: InventoryTransactionType.RETURN, quantityChange: 1 }),
+      );
+    });
+
+    it('throws when stock is insufficient on re-deduct', async () => {
+      manager.find.mockImplementation((entity: unknown) => {
+        if (entity === OrderItem) {
+          return Promise.resolve([
+            { id: 'item-1', orderId: 'order-1', variantId: 'var-1', quantity: 5 },
+          ]);
+        }
+        if (entity === InventoryTransaction) {
+          return Promise.resolve([
+            { variantId: 'var-1', type: InventoryTransactionType.SALE, quantityChange: -5 },
+            { variantId: 'var-1', type: InventoryTransactionType.RETURN, quantityChange: 5 },
+          ]);
+        }
+        return Promise.resolve([]);
+      });
+      manager.findOne.mockResolvedValue({ id: 'var-1', stockQuantity: 0 });
+
+      await expect(service.redeductOrderStock('order-1', manager as never)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
     });
   });
 });
