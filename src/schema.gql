@@ -1542,6 +1542,7 @@ type PromotionValidationResult {
   freeUnits: Int
   ineligibilityReason: String
   name: String!
+  type: String!
 }
 
 type Query {

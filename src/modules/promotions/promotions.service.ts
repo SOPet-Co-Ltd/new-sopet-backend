@@ -787,6 +787,26 @@ export class PromotionsService {
     };
   }
 
+  private assertPromotionStackLaneLimits(
+    entries: Array<{ code: string; promotion: Promotion }>,
+  ): void {
+    const { item, shipping } = this.partitionItemAndShippingEntries(entries);
+    if (item.length > 1) {
+      throw new BadRequestException({
+        code: 'PROMOTION_STACK_LIMIT',
+        message: 'Only one product promotion allowed per lane',
+        promotionCode: item[1].code,
+      });
+    }
+    if (shipping.length > 1) {
+      throw new BadRequestException({
+        code: 'PROMOTION_STACK_LIMIT',
+        message: 'Only one shipping promotion allowed per lane',
+        promotionCode: shipping[1].code,
+      });
+    }
+  }
+
   private rethrowWithPromotionCode(error: unknown, promotionCode: string): never {
     if (error instanceof BadRequestException) {
       const response = error.getResponse();
@@ -997,6 +1017,11 @@ export class PromotionsService {
       const bucket = storeEntriesByStore.get(storeId) ?? [];
       bucket.push(entry);
       storeEntriesByStore.set(storeId, bucket);
+    }
+
+    this.assertPromotionStackLaneLimits(platformEntries);
+    for (const [, entries] of storeEntriesByStore) {
+      this.assertPromotionStackLaneLimits(entries);
     }
 
     const storeMerchBase = new Map(storeSubtotals);

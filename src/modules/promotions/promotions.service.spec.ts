@@ -272,7 +272,7 @@ describe('PromotionsService', () => {
     });
   });
 
-  it('stacks two platform codes sequentially on shrinking merchandise base (MS-010)', async () => {
+  it('rejects two platform product codes in one lane (MS-010)', async () => {
     const pct10 = { ...mockPromotion, id: 'pct', code: 'PCT10', discountValue: 10 };
     const fix50 = {
       ...mockPromotion,
@@ -287,13 +287,108 @@ describe('PromotionsService', () => {
       return Promise.resolve(null);
     });
 
-    const result = await service.applyStackedPromotions(1000, new Map(), ['PCT10', 'FIX50'], []);
-
-    expect(result.discountAmount).toBe(150);
-    expect(result.discountsByPromotionId).toEqual({
-      pct: 100,
-      fix: 50,
+    await expect(
+      service.applyStackedPromotions(1000, new Map(), ['PCT10', 'FIX50'], []),
+    ).rejects.toMatchObject({
+      response: { code: 'PROMOTION_STACK_LIMIT', promotionCode: 'FIX50' },
     });
+  });
+
+  it('allows one platform product and one platform shipping promo in the same lane', async () => {
+    const pct10 = { ...mockPromotion, id: 'pct', code: 'PCT10', discountValue: 10 };
+    const freeShip = {
+      ...mockPromotion,
+      id: 'ship',
+      code: 'FREESHIP',
+      type: PromotionType.FREE_SHIPPING,
+      discountValue: 0,
+    };
+    promotionRepository.findOne.mockImplementation(({ where }: { where: { code: string } }) => {
+      if (where.code === 'PCT10') return Promise.resolve(pct10);
+      if (where.code === 'FREESHIP') return Promise.resolve(freeShip);
+      return Promise.resolve(null);
+    });
+
+    const result = await applyStackedExtended(
+      service,
+      1000,
+      new Map(),
+      ['PCT10', 'FREESHIP'],
+      [],
+      undefined,
+      { mode: 'apply', shippingFee: 80 },
+    );
+
+    expect(result.promotions).toHaveLength(2);
+    expect(result.discountAmount).toBe(180);
+  });
+
+  it('rejects two store product codes on the same store lane', async () => {
+    const s10 = {
+      ...mockPromotion,
+      id: 's10',
+      code: 'S10',
+      scope: PromotionScope.STORE,
+      storeId: 'store-1',
+      discountValue: 10,
+    };
+    const s50 = {
+      ...mockPromotion,
+      id: 's50',
+      code: 'S50',
+      type: PromotionType.FIXED_AMOUNT,
+      scope: PromotionScope.STORE,
+      storeId: 'store-1',
+      discountValue: 50,
+    };
+    promotionRepository.findOne.mockImplementation(({ where }: { where: { code: string } }) => {
+      if (where.code === 'S10') return Promise.resolve(s10);
+      if (where.code === 'S50') return Promise.resolve(s50);
+      return Promise.resolve(null);
+    });
+
+    await expect(
+      service.applyStackedPromotions(500, new Map([['store-1', 500]]), [], ['S10', 'S50']),
+    ).rejects.toMatchObject({
+      response: { code: 'PROMOTION_STACK_LIMIT', promotionCode: 'S50' },
+    });
+  });
+
+  it('allows one product promo per store when codes belong to different stores', async () => {
+    const s1 = {
+      ...mockPromotion,
+      id: 's1',
+      code: 'S1',
+      scope: PromotionScope.STORE,
+      storeId: 'store-a',
+      discountValue: 10,
+    };
+    const t1 = {
+      ...mockPromotion,
+      id: 't1',
+      code: 'T1',
+      scope: PromotionScope.STORE,
+      storeId: 'store-b',
+      discountValue: 10,
+    };
+    promotionRepository.findOne.mockImplementation(({ where }: { where: { code: string } }) => {
+      if (where.code === 'S1') return Promise.resolve(s1);
+      if (where.code === 'T1') return Promise.resolve(t1);
+      return Promise.resolve(null);
+    });
+
+    const result = await service.applyStackedPromotions(
+      1000,
+      new Map([
+        ['store-a', 500],
+        ['store-b', 500],
+      ]),
+      [],
+      ['S1', 'T1'],
+    );
+
+    expect(result.promotions).toHaveLength(2);
+    expect(result.discountAmount).toBe(100);
   });
 
   it('applyStackedPromotions skips BxGy freeUnits=0 without aborting (I001c)', async () => {
