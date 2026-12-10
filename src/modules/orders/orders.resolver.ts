@@ -380,6 +380,11 @@ export class OrdersResolver {
       input.orderId,
       input.status as OrderStatus,
       userId,
+      {
+        trackingNumber: input.trackingNumber,
+        fulfillmentProvider: input.fulfillmentProvider,
+        trackingUrl: input.trackingUrl,
+      },
     );
 
     await this.auditLogsService.log({

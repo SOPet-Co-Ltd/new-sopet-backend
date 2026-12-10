@@ -181,6 +181,21 @@ export class UpdateOrderStatusInput {
   @Field()
   @IsString()
   status!: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  trackingNumber?: string | null;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  fulfillmentProvider?: string | null;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  trackingUrl?: string | null;
 }
 
 @InputType()

@@ -34,7 +34,7 @@ describe('OrdersService', () => {
   let promotionsService: { applyStackedPromotions: jest.Mock };
   let guestOrderLinkService: { mergeGuestOrders: jest.Mock };
   let customerRepository: { findActiveByPhone: jest.Mock; setEmailIfMissing: jest.Mock };
-  let inventoryService: { restoreOrderStock: jest.Mock };
+  let inventoryService: { restoreOrderStock: jest.Mock; redeductOrderStock: jest.Mock };
   let cartService: { removeItems: jest.Mock; getCart: jest.Mock };
   let vendorWebhooksService: { dispatchOrderEvent: jest.Mock };
   let saleCampaignsService: { resolveEffectiveUnitPrices: jest.Mock };
@@ -94,7 +94,10 @@ describe('OrdersService', () => {
       findActiveByPhone: jest.fn().mockResolvedValue(null),
       setEmailIfMissing: jest.fn().mockResolvedValue(false),
     };
-    inventoryService = { restoreOrderStock: jest.fn().mockResolvedValue(true) };
+    inventoryService = {
+      restoreOrderStock: jest.fn().mockResolvedValue(true),
+      redeductOrderStock: jest.fn().mockResolvedValue(true),
+    };
     cartService = {
       removeItems: jest.fn(),
       getCart: jest.fn().mockResolvedValue({ items: [] }),
@@ -1235,7 +1238,14 @@ describe('OrdersService', () => {
     const order = {
       id: 'ord-1',
       status: OrderStatus.PENDING_PAYMENT,
-      items: [],
+      items: [
+        {
+          id: 'item-1',
+          fulfillmentStatus: FulfillmentStatus.PENDING,
+          previousFulfillmentStatus: null,
+          holdStartedAt: null,
+        },
+      ],
       shippingAddress: {},
       storeShippings: [],
       statusHistory: [],
@@ -1244,6 +1254,7 @@ describe('OrdersService', () => {
 
     await service.updateStatus('ord-1', OrderStatus.CANCELLED, 'admin-1');
 
+    expect(order.items[0].fulfillmentStatus).toBe(FulfillmentStatus.CANCELLED);
     expect(inventoryService.restoreOrderStock).toHaveBeenCalledWith(
       'ord-1',
       mockManager,
@@ -1360,6 +1371,101 @@ describe('OrdersService', () => {
     expect(order.status).toBe(OrderStatus.DELIVERED);
     expect(inventoryService.restoreOrderStock).not.toHaveBeenCalled();
     expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  describe('updateStatus admin repair (items + stock)', () => {
+    it('reopens a vendor-cancelled paid order to paid with pending items and re-deducts stock', async () => {
+      const order = {
+        id: 'ord-1',
+        status: OrderStatus.CANCELLED,
+        paymentMethod: PaymentMethod.PROMPTPAY,
+        paidAt: new Date('2026-01-01'),
+        items: [
+          {
+            id: 'item-1',
+            fulfillmentStatus: FulfillmentStatus.CANCELLED,
+            previousFulfillmentStatus: null,
+            holdStartedAt: null,
+            trackingNumber: null,
+            fulfillmentProvider: null,
+            trackingUrl: null,
+            shippedAt: null,
+            deliveredAt: null,
+          },
+        ],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      };
+      orderRepository.findOne.mockResolvedValue(order);
+
+      await service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1');
+
+      expect(order.items[0].fulfillmentStatus).toBe(FulfillmentStatus.PENDING);
+      expect(inventoryService.redeductOrderStock).toHaveBeenCalledWith(
+        'ord-1',
+        mockManager,
+        'Order stock re-deducted after admin status reopen',
+      );
+      expect(inventoryService.restoreOrderStock).not.toHaveBeenCalled();
+    });
+
+    it('requires tracking when admin sets status to shipped', async () => {
+      orderRepository.findOne.mockResolvedValue({
+        id: 'ord-1',
+        status: OrderStatus.PROCESSING,
+        items: [
+          {
+            id: 'item-1',
+            fulfillmentStatus: FulfillmentStatus.PROCESSING,
+            previousFulfillmentStatus: null,
+            holdStartedAt: null,
+          },
+        ],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      });
+
+      await expect(
+        service.updateStatus('ord-1', OrderStatus.SHIPPED, 'admin-1'),
+      ).rejects.toMatchObject({ response: { code: 'TRACKING_NUMBER_REQUIRED' } });
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('writes tracking on items when admin ships with carrier details', async () => {
+      const order = {
+        id: 'ord-1',
+        status: OrderStatus.PROCESSING,
+        items: [
+          {
+            id: 'item-1',
+            fulfillmentStatus: FulfillmentStatus.PROCESSING,
+            previousFulfillmentStatus: null,
+            holdStartedAt: null,
+            trackingNumber: null,
+            fulfillmentProvider: null,
+            trackingUrl: null,
+            shippedAt: null,
+            deliveredAt: null,
+          },
+        ],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      };
+      orderRepository.findOne.mockResolvedValue(order);
+
+      await service.updateStatus('ord-1', OrderStatus.SHIPPED, 'admin-1', {
+        trackingNumber: 'TH123',
+        fulfillmentProvider: 'Kerry',
+        trackingUrl: null,
+      });
+
+      expect(order.items[0].fulfillmentStatus).toBe(FulfillmentStatus.SHIPPED);
+      expect(order.items[0].trackingNumber).toBe('TH123');
+      expect(order.items[0].fulfillmentProvider).toBe('Kerry');
+    });
   });
 
   describe('updateStatus hold hardening (AC-013–AC-015, AC-020)', () => {

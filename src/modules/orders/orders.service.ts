@@ -72,6 +72,11 @@ import {
   nextDailyOrderNumberIndex,
   parseDailyOrderNumberIndex,
 } from './order-number';
+import {
+  applyAdminStatusToOrderItems,
+  isReopeningFromTerminal,
+  parseAdminShipmentInput,
+} from './admin-order-status.util';
 
 export interface StoreShippingSelection {
   storeId: string;
@@ -1411,9 +1416,20 @@ export class OrdersService {
     return this.findOne(orderId);
   }
 
-  async updateStatus(id: string, status: OrderStatus, userId?: string): Promise<Order> {
+  async updateStatus(
+    id: string,
+    status: OrderStatus,
+    userId?: string,
+    shipmentInput?: {
+      trackingNumber?: string | null;
+      fulfillmentProvider?: string | null;
+      trackingUrl?: string | null;
+    },
+  ): Promise<Order> {
     const order = await this.findOne(id);
     const previousStatus = order.status;
+    const shipment = parseAdminShipmentInput(status, shipmentInput);
+    const reopening = isReopeningFromTerminal(previousStatus, status);
 
     if (
       order.paymentMethod === PaymentMethod.BANK_TRANSFER &&
@@ -1429,7 +1445,8 @@ export class OrdersService {
     if (
       status === OrderStatus.PAID &&
       previousStatus !== OrderStatus.PAID &&
-      isBeamPaymentMethod(order.paymentMethod)
+      isBeamPaymentMethod(order.paymentMethod) &&
+      !reopening
     ) {
       throw new BadRequestException({
         code: 'BEAM_PAYMENT_NOT_MANUAL',
@@ -1454,7 +1471,7 @@ export class OrdersService {
           )
         : [];
 
-    const isAdminHoldExit =
+    const exitingHoldOnTerminal =
       (status === OrderStatus.CANCELLED || status === OrderStatus.REFUNDED) &&
       (previousStatus === OrderStatus.ON_HOLD ||
         order.items.some((item) => item.fulfillmentStatus === FulfillmentStatus.ON_HOLD));
@@ -1462,25 +1479,26 @@ export class OrdersService {
     order.status = status;
 
     await this.dataSource.transaction(async (manager) => {
+      const now = new Date();
       if (status === OrderStatus.PAID) {
-        order.paidAt = new Date();
+        order.paidAt = order.paidAt ?? now;
       }
 
-      if (isAdminHoldExit) {
-        const now = new Date();
-        for (const item of order.items) {
-          if (item.fulfillmentStatus === FulfillmentStatus.ON_HOLD) {
-            item.fulfillmentStatus = FulfillmentStatus.CANCELLED;
-            item.previousFulfillmentStatus = null;
-            item.holdStartedAt = null;
-            item.updatedAt = now;
-          } else if (status === OrderStatus.CANCELLED || status === OrderStatus.REFUNDED) {
-            item.fulfillmentStatus = FulfillmentStatus.CANCELLED;
-            item.updatedAt = now;
-          }
-        }
-        order.previousStatus = null;
+      if (order.items.length > 0) {
+        applyAdminStatusToOrderItems(order.items, status, shipment, now);
         await manager.save(OrderItem, order.items);
+      }
+
+      if (exitingHoldOnTerminal) {
+        order.previousStatus = null;
+      }
+
+      if (reopening) {
+        await this.inventoryService.redeductOrderStock(
+          id,
+          manager,
+          'Order stock re-deducted after admin status reopen',
+        );
       }
 
       await manager.save(order);
