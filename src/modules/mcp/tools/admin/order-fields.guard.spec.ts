@@ -1,0 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const ORDER_TOOL_FILES = [
+  join(__dirname, 'orders-customers.ts'),
+  join(__dirname, '../store/ops.ts'),
+];
+
+/** Fields that are not on OrderType / AdminOrder and make the tool fail. */
+const FORBIDDEN = ['paymentStatus', 'totalAmount'];
+
+describe('MCP order selection guard', () => {
+  it('order tools do not select fields missing from the order schema', () => {
+    for (const file of ORDER_TOOL_FILES) {
+      const source = readFileSync(file, 'utf8');
+      for (const field of FORBIDDEN) {
+        expect(source).not.toContain(field);
+      }
+    }
+  });
+});
