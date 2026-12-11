@@ -13,6 +13,7 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "start": "nest start",
+    "dev": "nest start --watch",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/src/main.js",
