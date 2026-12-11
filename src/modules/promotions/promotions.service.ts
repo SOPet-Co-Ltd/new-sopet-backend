@@ -14,6 +14,7 @@ import {
   normalizeAdminListPage,
 } from '../../common/utils/admin-list-pagination.util';
 import { Promotion, PromotionScope, PromotionType } from '../../database/entities/promotion.entity';
+import { Store } from '../../database/entities/store.entity';
 import { PromotionUsage } from '../../database/entities/promotion-usage.entity';
 import { Product } from '../../database/entities/product.entity';
 import { Customer } from '../../database/entities/customer.entity';
@@ -333,6 +334,29 @@ export class PromotionsService {
     }
   }
 
+  private async promotionStoreMismatch(promotion: Promotion): Promise<BadRequestException> {
+    let storeName: string | undefined;
+    if (promotion.storeId) {
+      try {
+        const store = await this.promotionRepository.manager
+          ?.getRepository(Store)
+          .findOne({ where: { id: promotion.storeId }, select: { id: true, name: true } });
+        const name = store?.name?.trim();
+        if (name) storeName = name;
+      } catch {
+        storeName = undefined;
+      }
+    }
+
+    return new BadRequestException({
+      code: 'PROMOTION_STORE',
+      message: storeName
+        ? `ไม่สามารถใช้โค้ดส่วนลดนี้ได้ โค้ดนี้ใช้ได้เฉพาะร้าน ${storeName}`
+        : 'ไม่สามารถใช้โค้ดส่วนลดนี้กับร้านนี้ได้',
+      details: storeName ? { storeName } : undefined,
+    });
+  }
+
   async validateCode(
     code: string,
     subtotal: number,
@@ -356,10 +380,7 @@ export class PromotionsService {
 
     // Store promotions require an explicit storeId (fail closed for platform-lane misuse).
     if (promotion.scope === PromotionScope.STORE && !storeId) {
-      throw new BadRequestException({
-        code: 'PROMOTION_STORE',
-        message: 'Promotion not valid for this store',
-      });
+      throw await this.promotionStoreMismatch(promotion);
     }
 
     // Platform promotions cannot be applied in a store lane.
@@ -395,18 +416,17 @@ export class PromotionsService {
       return this.resolveEligibilityFailure(promotion, customerUsageReason, mode);
     }
     if (promotion.scope === PromotionScope.STORE && storeId && promotion.storeId !== storeId) {
-      throw new BadRequestException({
-        code: 'PROMOTION_STORE',
-        message: 'Promotion not valid for this store',
-      });
+      throw await this.promotionStoreMismatch(promotion);
     }
     const minPurchase = Number(promotion.minPurchaseAmount);
     if (Number.isFinite(minPurchase) && minPurchase > 0) {
       const merchandise = Number(subtotal);
       if (!Number.isFinite(merchandise) || merchandise < minPurchase) {
+        const shortfall = minPurchase - (Number.isFinite(merchandise) ? merchandise : 0);
         throw new BadRequestException({
           code: 'PROMOTION_MIN_PURCHASE',
-          message: `Minimum purchase ฿${minPurchase}`,
+          message: 'ไม่สามารถใช้โค้ดส่วนลดนี้ได้ เนื่องจากยอดสินค้ายังไม่ถึงขั้นต่ำ',
+          details: { minPurchaseAmount: minPurchase, shortfall },
         });
       }
     }

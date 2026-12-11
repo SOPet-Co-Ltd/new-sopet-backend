@@ -6,6 +6,7 @@ import {
   UpdateProductVariantInput,
   SyncProductVariantItemInput,
 } from './products.inputs';
+import { CreateProductInput } from './products.resolver';
 
 // QA-hunt regression: SyncProductVariantItemInput.priceModifier was missing the @Min(0) guard
 // that CreateProductVariantInput/UpdateProductVariantInput both already enforce, letting a
@@ -63,6 +64,15 @@ describe('priceModifier @Min(0) consistency across variant inputs', () => {
       attributes: '{}',
     });
     expect(result).toBeDefined();
+  });
+
+  it('rejects a product name longer than 255 characters before it reaches the database', async () => {
+    await expect(
+      validate(CreateProductInput, {
+        name: 'ก'.repeat(273),
+        basePrice: 0,
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('rejects a negative absolute price on SyncProductVariantItemInput', async () => {

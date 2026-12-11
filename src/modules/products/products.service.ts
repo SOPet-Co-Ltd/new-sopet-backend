@@ -23,6 +23,7 @@ import {
 } from './dto';
 import { PaginatedResponse } from '../../common/interfaces';
 import { generateSlug as slugify } from '../../common/utils/slug.util';
+import { optionOrderFromItems } from './variant-option-order';
 import { StoresService } from '../stores/stores.service';
 import { ShippingOptionsService } from '../stores/shipping-options.service';
 import { TaxonomyService } from '../taxonomy/taxonomy.service';
@@ -1832,6 +1833,14 @@ export class ProductsService {
 
     const keepIds = new Set<string>();
     const savedVariants: ProductVariant[] = [];
+    const optionOrder = optionOrderFromItems(
+      items.map((item) => ({ attributes: item.attributes })),
+    );
+    product.metadata = {
+      ...(product.metadata ?? {}),
+      variantOptionOrder: optionOrder,
+    };
+    await this.productRepository.save(product);
 
     for (const item of items) {
       const sku = item.sku.trim();

@@ -13,7 +13,15 @@ import {
   Resolver,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { IsArray, IsNotEmpty, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsArray,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import type { GraphqlContext } from '../../graphql/loaders/graphql-context.types';
 import { seededShuffle } from '../../common/utils/seeded-shuffle';
 import { AnalyticsService } from '../analytics/analytics.service';
@@ -88,6 +96,7 @@ export class CreateProductInput {
   @Field()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(255, { message: 'ชื่อสินค้าต้องไม่เกิน 255 ตัวอักษร' })
   name!: string;
 
   @Field({ nullable: true })
@@ -152,6 +161,7 @@ export class UpdateProductInput {
   @Field({ nullable: true })
   @IsOptional()
   @IsString()
+  @MaxLength(255, { message: 'ชื่อสินค้าต้องไม่เกิน 255 ตัวอักษร' })
   name?: string;
 
   @Field({ nullable: true })
