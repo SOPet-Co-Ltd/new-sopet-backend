@@ -53,7 +53,13 @@ function resolveApprovedBrandName(brand: Brand | null | undefined): string | nul
 export function mapCustomerProfile(
   customer: Pick<
     Customer,
-    'id' | 'phone' | 'fullName' | 'email' | 'profilePhotoUrl' | 'dateOfBirth'
+    | 'id'
+    | 'phone'
+    | 'fullName'
+    | 'email'
+    | 'profilePhotoUrl'
+    | 'dateOfBirth'
+    | 'marketingEmailOptIn'
   >,
 ): CustomerProfile {
   return {
@@ -63,6 +69,7 @@ export function mapCustomerProfile(
     email: customer.email,
     profilePhotoUrl: customer.profilePhotoUrl,
     dateOfBirth: customer.dateOfBirth,
+    marketingEmailOptIn: customer.marketingEmailOptIn ?? false,
   };
 }
 

@@ -59,6 +59,15 @@ export class Customer {
   @Column({ name: 'last_login_at', type: 'timestamp', nullable: true })
   lastLoginAt!: Date | null;
 
+  @Column({ name: 'marketing_email_opt_in', type: 'boolean', default: false })
+  marketingEmailOptIn!: boolean;
+
+  @Column({ name: 'marketing_email_opt_in_at', type: 'timestamp', nullable: true })
+  marketingEmailOptInAt!: Date | null;
+
+  @Column({ name: 'marketing_email_unsubscribed_at', type: 'timestamp', nullable: true })
+  marketingEmailUnsubscribedAt!: Date | null;
+
   /** Bumped to revoke outstanding JWTs (SOPET-M-01). */
   @Column({ name: 'token_version', type: 'int', default: 0 })
   tokenVersion!: number;

@@ -17,6 +17,7 @@ import searchConfig from './config/search.config';
 import paymentConfig from './config/payment.config';
 import storeHoldConfig from './config/store-hold.config';
 import emailConfig from './config/email.config';
+import marketingEmailConfig from './config/marketing-email.config';
 
 // Filters, Interceptors, Pipes
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -39,6 +40,7 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { CartModule } from './modules/cart/cart.module';
 import { AppGraphqlModule } from './graphql/graphql.module';
 import { EmailModule } from './modules/email/email.module';
+import { MarketingEmailModule } from './modules/marketing-email/marketing-email.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { QueueModule } from './modules/queue/queue.module';
 import { StorageModule } from './modules/storage/storage.module';
@@ -71,6 +73,7 @@ import { getPostgresSslOptions } from './database/postgres-ssl.util';
         paymentConfig,
         storeHoldConfig,
         emailConfig,
+        marketingEmailConfig,
       ],
     }),
 
@@ -105,6 +108,7 @@ import { getPostgresSslOptions } from './database/postgres-ssl.util';
     QueueModule.forRoot(),
     RedisModule,
     EmailModule,
+    MarketingEmailModule,
     AuthModule,
     UsersModule,
     StoresModule,

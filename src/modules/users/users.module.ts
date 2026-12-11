@@ -14,6 +14,7 @@ import { Product } from '../../database/entities/product.entity';
 import { FavoritesService } from './favorites.service';
 import { AccountResolver } from './account.resolver';
 import { CustomerRepository } from '../../database/repositories/customer.repository';
+import { MarketingEmailModule } from '../marketing-email/marketing-email.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { CustomerRepository } from '../../database/repositories/customer.reposit
     OrdersModule,
     forwardRef(() => PaymentsModule),
     StorageModule,
+    MarketingEmailModule,
     TypeOrmModule.forFeature([
       Customer,
       SavedAddress,

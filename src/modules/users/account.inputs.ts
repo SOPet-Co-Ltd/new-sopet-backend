@@ -89,6 +89,11 @@ export class UpdateProfileInput {
   @IsOptional()
   @IsString()
   dateOfBirth?: string | null;
+
+  @Field({ nullable: true })
+  @IsOptional()
+  @IsBoolean()
+  marketingEmailOptIn?: boolean;
 }
 
 @InputType()
