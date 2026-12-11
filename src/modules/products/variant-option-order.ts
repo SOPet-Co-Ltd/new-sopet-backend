@@ -14,6 +14,7 @@ export function optionOrderFromItems(items: OptionSource[]): VariantOptionOrder 
     const options = item.attributes ?? item.options ?? {};
     for (const [name, raw] of Object.entries(options)) {
       if (name === 'name' || raw == null) continue;
+      if (typeof raw !== 'string' && typeof raw !== 'number' && typeof raw !== 'boolean') continue;
       const value = String(raw).trim();
       if (!value) continue;
 

@@ -47,6 +47,9 @@ export class CustomerProfile {
 
   @Field(() => String, { nullable: true })
   dateOfBirth?: string | null;
+
+  @Field(() => Boolean)
+  marketingEmailOptIn!: boolean;
 }
 
 @ObjectType()

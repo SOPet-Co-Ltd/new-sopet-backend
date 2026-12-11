@@ -97,12 +97,7 @@ export class AccountResolver {
         accessToken: result.accessToken,
         refreshToken: result.refreshToken,
       },
-      customer: {
-        id: result.customer.id,
-        phone: result.customer.phone,
-        fullName: result.customer.fullName,
-        email: result.customer.email,
-      },
+      customer: mapCustomerProfile(result.customer),
       pendingDeletion: false,
     };
   }

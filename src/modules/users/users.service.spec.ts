@@ -16,6 +16,7 @@ import { OtpCode } from '../../database/entities/otp-code.entity';
 import { CustomerRepository } from '../../database/repositories/customer.repository';
 import { OrdersService } from '../orders/orders.service';
 import { StorageService } from '../storage/storage.service';
+import { MarketingEmailConsentService } from '../marketing-email/marketing-email-consent.service';
 import { createHmac } from 'node:crypto';
 
 const TEST_OTP_HMAC_SECRET = 'test-otp-hmac-secret';
@@ -55,6 +56,7 @@ describe('UsersService', () => {
   const ordersService = {
     mergeGuestOrders: jest.fn(),
   };
+  const applyProfileOptInChange = jest.fn((customer: Customer) => Promise.resolve(customer));
   const paymentMethodQueryBuilder = {
     where: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
@@ -93,10 +95,35 @@ describe('UsersService', () => {
             assertFolderImageUrl: jest.fn().mockResolvedValue(undefined),
           },
         },
+        {
+          provide: MarketingEmailConsentService,
+          useValue: { applyProfileOptInChange },
+        },
       ],
     }).compile();
 
     service = module.get(UsersService);
+  });
+
+  it('keeps name and email when only the marketing opt-in changes', async () => {
+    const customer = {
+      id: 'cust-1',
+      fullName: 'Ada Lovelace',
+      email: 'ada@example.com',
+      marketingEmailOptIn: false,
+    } as Customer;
+    customerRepo.findOne.mockResolvedValue(customer);
+
+    await service.updateProfile('cust-1', { marketingEmailOptIn: true });
+
+    expect(applyProfileOptInChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fullName: 'Ada Lovelace',
+        email: 'ada@example.com',
+      }),
+      true,
+    );
+    expect(customerRepo.save).not.toHaveBeenCalled();
   });
 
   it('requests account deletion', async () => {

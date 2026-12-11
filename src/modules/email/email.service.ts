@@ -8,6 +8,7 @@ export interface SendEmailOptions {
   html: string;
   text?: string;
   replyTo?: string;
+  headers?: Record<string, string>;
   /**
    * When true and Resend is configured, deliver even in development
    * (used for admin CMS explicit test sends).
@@ -60,6 +61,7 @@ export class EmailService {
       html: options.html,
       text: options.text,
       replyTo: options.replyTo,
+      headers: options.headers,
     });
 
     if (error) {
