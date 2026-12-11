@@ -247,6 +247,79 @@ describe('PromotionsService', () => {
     expect(result.discountAmount).toBe(122.5);
   });
 
+  it('MS-031: rejects platform code when minPurchase fails on post-store merchandise', async () => {
+    const storeFixed = {
+      ...mockPromotion,
+      id: 'store-fix',
+      code: 'STORE200',
+      scope: PromotionScope.STORE,
+      storeId: 'store-1',
+      type: PromotionType.FIXED_AMOUNT,
+      discountValue: 200,
+    };
+    const platformMin = {
+      ...mockPromotion,
+      id: 'plat-min',
+      code: 'PLAT500',
+      scope: PromotionScope.PLATFORM,
+      type: PromotionType.FIXED_AMOUNT,
+      discountValue: 150,
+      minPurchaseAmount: 500,
+    };
+
+    promotionRepository.findOne.mockImplementation(({ where }: { where: { code: string } }) => {
+      if (where.code === 'STORE200') return Promise.resolve(storeFixed);
+      if (where.code === 'PLAT500') return Promise.resolve(platformMin);
+      return Promise.resolve(null);
+    });
+
+    const storeSubtotals = new Map([['store-1', 600]]);
+    await expect(
+      service.applyStackedPromotions(600, storeSubtotals, 'PLAT500', ['STORE200']),
+    ).rejects.toMatchObject({
+      response: { code: 'PROMOTION_MIN_PURCHASE', promotionCode: 'PLAT500' },
+    });
+  });
+
+  it('MS-031: applies platform code when post-store merchandise still meets minimum', async () => {
+    const storeFixed = {
+      ...mockPromotion,
+      id: 'store-fix',
+      code: 'STORE200',
+      scope: PromotionScope.STORE,
+      storeId: 'store-1',
+      type: PromotionType.FIXED_AMOUNT,
+      discountValue: 200,
+    };
+    const platformMin = {
+      ...mockPromotion,
+      id: 'plat-min',
+      code: 'PLAT500',
+      scope: PromotionScope.PLATFORM,
+      type: PromotionType.FIXED_AMOUNT,
+      discountValue: 150,
+      minPurchaseAmount: 500,
+    };
+
+    promotionRepository.findOne.mockImplementation(({ where }: { where: { code: string } }) => {
+      if (where.code === 'STORE200') return Promise.resolve(storeFixed);
+      if (where.code === 'PLAT500') return Promise.resolve(platformMin);
+      return Promise.resolve(null);
+    });
+
+    const storeSubtotals = new Map([['store-1', 750]]);
+    const result = await service.applyStackedPromotions(750, storeSubtotals, 'PLAT500', [
+      'STORE200',
+    ]);
+
+    expect(result.promotions).toHaveLength(2);
+    expect(result.discountsByPromotionId).toEqual({
+      'store-fix': 200,
+      'plat-min': 150,
+    });
+    expect(result.discountAmount).toBe(350);
+  });
+
   it('resolves a mixed-case stored code after the stack uppercases the request', async () => {
     const stored = { ...mockPromotion, code: 'Welcome10-stx-1' };
     promotionRepository.findOne.mockResolvedValue(null);
