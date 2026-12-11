@@ -545,6 +545,27 @@ describe('PromotionsService', () => {
       expect(result.discountAmount).toBe(35);
     });
 
+    it('names the owning store when a store code is used on another store', async () => {
+      promotionRepository.findOne.mockResolvedValue({
+        ...mockPromotion,
+        scope: PromotionScope.STORE,
+        storeId: 'store-a',
+      });
+      promotionRepository.manager = {
+        getRepository: () => ({
+          findOne: jest.fn().mockResolvedValue({ id: 'store-a', name: 'QA Limit Test 24Nov' }),
+        }),
+      };
+
+      await expect(service.validateCode('STORE10', 1000, 'store-b')).rejects.toMatchObject({
+        response: {
+          code: 'PROMOTION_STORE',
+          message: 'โค้ดนี้ใช้ได้เฉพาะร้าน QA Limit Test 24Nov',
+          details: { storeName: 'QA Limit Test 24Nov' },
+        },
+      });
+    });
+
     it('rejects STORE promotion when validateCode is called without storeId', async () => {
       promotionRepository.findOne.mockResolvedValue({
         ...mockPromotion,
