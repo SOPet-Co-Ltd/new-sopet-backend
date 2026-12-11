@@ -232,6 +232,51 @@ describe('order.mapper', () => {
       expect(qaView.viewerStoreDiscountAmount).toBe(325);
       expect(xhappyView.viewerStoreDiscountAmount).toBe(125);
       expect(adminView.viewerStoreDiscountAmount).toBeNull();
+      expect(adminView.promotionApplications).toEqual([]);
+      expect(qaView.promotionApplications).toEqual([]);
+    });
+
+    it('lists platform and the viewer store coupon, and hides other stores', () => {
+      const order = createMultiStoreOrder([]);
+      order.promotionUsages = [
+        {
+          discountAmount: 300,
+          promotion: {
+            code: 'QASHAWN999',
+            name: 'QA store',
+            storeId: 'qa-limit',
+            scope: PromotionScope.STORE,
+          },
+        },
+        {
+          discountAmount: 100,
+          promotion: {
+            code: 'HAPPY10',
+            name: 'Happy store',
+            storeId: 'xhappy',
+            scope: PromotionScope.STORE,
+          },
+        },
+        {
+          discountAmount: 50,
+          promotion: {
+            code: 'SAVE10',
+            name: 'Platform',
+            storeId: null,
+            scope: PromotionScope.PLATFORM,
+          },
+        },
+      ] as never;
+
+      expect(mapOrder(order).promotionApplications.map((row) => row.code)).toEqual([
+        'SAVE10',
+        'HAPPY10',
+        'QASHAWN999',
+      ]);
+      expect(mapOrder(order, 'qa-limit').promotionApplications.map((row) => row.code)).toEqual([
+        'SAVE10',
+        'QASHAWN999',
+      ]);
     });
 
     it('mapOrder redistributes platform discount when merchandise is fully couponed (reopen)', () => {

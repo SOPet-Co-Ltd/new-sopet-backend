@@ -671,6 +671,8 @@ export class OrdersService {
         'shippingAddress',
         'storeShippings',
         'statusHistory',
+        'promotionUsages',
+        'promotionUsages.promotion',
       ],
       // Soft-deleted variants remain joinable for extras (image / productId); options use snapshot.
       withDeleted: true,

@@ -1156,6 +1156,14 @@ type OrderItemType {
   variantOptions: String
 }
 
+type OrderPromotionApplicationType {
+  code: String!
+  discountAmount: Float!
+  name: String!
+  scope: String!
+  storeId: String
+}
+
 type OrderShippingAddressType {
   addressLine1: String!
   addressLine2: String
@@ -1221,6 +1229,7 @@ type OrderType {
   items: [OrderItemType!]!
   orderNumber: String!
   paymentMethod: String!
+  promotionApplications: [OrderPromotionApplicationType!]!
   shippingAddress: OrderShippingAddressType
   shippingFee: Float!
   status: String!

@@ -526,6 +526,25 @@ export class OrderItemType {
 }
 
 @ObjectType()
+export class OrderPromotionApplicationType {
+  @Field()
+  code!: string;
+
+  @Field()
+  name!: string;
+
+  /** `platform` or `store`. */
+  @Field()
+  scope!: string;
+
+  @Field(() => String, { nullable: true })
+  storeId?: string | null;
+
+  @Field(() => Float)
+  discountAmount!: number;
+}
+
+@ObjectType()
 export class OrderType {
   @Field()
   id!: string;
@@ -551,6 +570,10 @@ export class OrderType {
    */
   @Field(() => Float, { nullable: true })
   viewerStoreDiscountAmount?: number | null;
+
+  /** Coupons applied to this order. Vendors see their store codes plus platform codes. */
+  @Field(() => [OrderPromotionApplicationType])
+  promotionApplications!: OrderPromotionApplicationType[];
 
   @Field(() => Float)
   total!: number;

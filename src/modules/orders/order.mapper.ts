@@ -1,5 +1,11 @@
-import { OrderTrackingItemType, OrderTrackingType, OrderType } from '../../graphql/models/types';
+import {
+  OrderPromotionApplicationType,
+  OrderTrackingItemType,
+  OrderTrackingType,
+  OrderType,
+} from '../../graphql/models/types';
 import { Order } from '../../database/entities/order.entity';
+import { PromotionScope } from '../../database/entities/promotion.entity';
 import { OrderItem } from '../../database/entities/order-item.entity';
 import { ProductImage } from '../../database/entities/product-image.entity';
 import { computeViewerStoreDiscountAmount } from './vendor-store-discount.util';
@@ -129,6 +135,43 @@ export function mapOrderTracking(order: Order): OrderTrackingType {
  * the (redacted-safe) per-item `storeId` set to show "this order also includes other
  * stores" context and proration. See `mapOrderItem` for per-item redaction rules.
  */
+function mapPromotionApplications(
+  order: Order,
+  viewerStoreId?: string,
+): OrderPromotionApplicationType[] {
+  const applications = (order.promotionUsages ?? []).flatMap((usage) => {
+    const promotion = usage.promotion;
+    if (!promotion?.code) return [];
+    if (
+      viewerStoreId &&
+      promotion.scope === PromotionScope.STORE &&
+      promotion.storeId !== viewerStoreId
+    ) {
+      return [];
+    }
+
+    const discountAmount = Number(usage.discountAmount ?? 0);
+    if (discountAmount <= 0) return [];
+
+    return [
+      {
+        code: promotion.code,
+        name: promotion.name?.trim() || promotion.code,
+        scope: promotion.scope,
+        storeId: promotion.storeId ?? null,
+        discountAmount,
+      },
+    ];
+  });
+
+  return applications.sort((left, right) => {
+    if (left.scope !== right.scope) {
+      return left.scope === PromotionScope.PLATFORM ? -1 : 1;
+    }
+    return left.code.localeCompare(right.code);
+  });
+}
+
 export function mapOrder(order: Order, viewerStoreId?: string): OrderType {
   const promotionUsagesLoaded = order.promotionUsages !== undefined;
   const viewerStoreDiscountAmount =
@@ -156,6 +199,7 @@ export function mapOrder(order: Order, viewerStoreId?: string): OrderType {
     shippingFee: Number(order.shippingFee),
     discountAmount: Number(order.discountAmount),
     viewerStoreDiscountAmount,
+    promotionApplications: mapPromotionApplications(order, viewerStoreId),
     total: Number(order.total),
     paymentMethod: order.paymentMethod,
     guestPhone: order.guestPhone ?? null,
