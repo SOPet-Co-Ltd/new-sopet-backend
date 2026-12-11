@@ -3,6 +3,10 @@ import { Customer } from '../../database/entities/customer.entity';
 import { User } from '../../database/entities/user.entity';
 import { ProductImage } from '../../database/entities/product-image.entity';
 import { ProductVariant } from '../../database/entities/product-variant.entity';
+import {
+  readVariantOptionOrder,
+  sortVariantsByOptionOrder,
+} from '../../modules/products/variant-option-order';
 import { Store } from '../../database/entities/store.entity';
 import { decryptBankAccountNumber } from '../../common/utils/bank-account-crypto.util';
 import { Category } from '../../database/entities/category.entity';
@@ -49,7 +53,13 @@ function resolveApprovedBrandName(brand: Brand | null | undefined): string | nul
 export function mapCustomerProfile(
   customer: Pick<
     Customer,
-    'id' | 'phone' | 'fullName' | 'email' | 'profilePhotoUrl' | 'dateOfBirth'
+    | 'id'
+    | 'phone'
+    | 'fullName'
+    | 'email'
+    | 'profilePhotoUrl'
+    | 'dateOfBirth'
+    | 'marketingEmailOptIn'
   >,
 ): CustomerProfile {
   return {
@@ -59,6 +69,7 @@ export function mapCustomerProfile(
     email: customer.email,
     profilePhotoUrl: customer.profilePhotoUrl,
     dateOfBirth: customer.dateOfBirth,
+    marketingEmailOptIn: customer.marketingEmailOptIn ?? false,
   };
 }
 
@@ -410,8 +421,11 @@ export function mapProduct(product: Product): ProductType {
           .map(mapImage)
       : undefined,
     variants: product.variants
-      ?.filter((variant) => !variant.retiredAt)
-      .map((variant) => mapVariant(variant, basePrice)),
+      ? sortVariantsByOptionOrder(
+          product.variants.filter((variant) => !variant.retiredAt),
+          readVariantOptionOrder(product.metadata),
+        ).map((variant) => mapVariant(variant, basePrice))
+      : undefined,
   };
 }
 

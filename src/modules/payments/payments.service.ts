@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
   Inject,
@@ -73,6 +74,8 @@ type SaveCardPayload = {
   expiryMonth: number;
   expiryYear: number;
   isDefault?: boolean;
+  /** Authenticated payer. Used when the order row has no customer yet. */
+  customerId?: string | null;
 };
 
 @Injectable()
@@ -124,6 +127,7 @@ export class PaymentsService {
 
   private serializeSaveCardPayload(
     saveCard: CreateChargeDto['saveCard'] | undefined,
+    customerId?: string,
   ): string | null {
     if (!saveCard?.cardholderName?.trim() || !saveCard?.pan?.trim()) {
       return null;
@@ -146,6 +150,7 @@ export class PaymentsService {
       expiryMonth: saveCard.expiryMonth,
       expiryYear,
       isDefault: saveCard.isDefault,
+      customerId: customerId ?? null,
     };
     return JSON.stringify(payload);
   }
@@ -917,7 +922,7 @@ export class PaymentsService {
           payment.failureCode = null;
           payment.saveCardPayload =
             paymentMethod === 'credit_card' && !savedPaymentMethodId
-              ? this.serializeSaveCardPayload(saveCard)
+              ? this.serializeSaveCardPayload(saveCard, customerId)
               : null;
           if (paymentMethod === 'promptpay' && !payment.expiresAt) {
             payment.expiresAt = localQrExpiresAt;
@@ -937,7 +942,7 @@ export class PaymentsService {
             failureCode: null,
             saveCardPayload:
               paymentMethod === 'credit_card' && !savedPaymentMethodId
-                ? this.serializeSaveCardPayload(saveCard)
+                ? this.serializeSaveCardPayload(saveCard, customerId)
                 : null,
             expiresAt: localQrExpiresAt,
           });
@@ -1196,6 +1201,7 @@ export class PaymentsService {
     }
 
     if (order.status === OrderStatus.PAID || payment.status === 'paid') {
+      await this.vaultPendingSavedCard(order, payment);
       this.logger.log(`Order ${order.id} already paid — ignoring duplicate Beam webhook`);
       return;
     }
@@ -1435,7 +1441,6 @@ export class PaymentsService {
 
       lockedPayment.status = 'paid';
       lockedPayment.failureCode = null;
-      lockedPayment.saveCardPayload = null;
       await trx.save(lockedPayment);
 
       lockedOrder.status = nextStatus;
@@ -1459,7 +1464,6 @@ export class PaymentsService {
       order.items = lockedOrder.items;
       payment.status = 'paid';
       payment.failureCode = null;
-      payment.saveCardPayload = null;
       didMarkPaid = true;
     });
 
@@ -1467,31 +1471,63 @@ export class PaymentsService {
       return;
     }
 
-    if (saveCardPayload && order.customerId) {
-      try {
-        await this.usersService.persistEncryptedPaymentMethod(order.customerId, {
-          cardholderNameEnc: saveCardPayload.cardholderNameEnc,
-          panEnc: saveCardPayload.panEnc,
-          expiryEnc: saveCardPayload.expiryEnc,
-          lastFour: saveCardPayload.lastFour,
-          brand: saveCardPayload.brand,
-          expiryMonth: saveCardPayload.expiryMonth,
-          expiryYear: saveCardPayload.expiryYear,
-          isDefault: saveCardPayload.isDefault ?? true,
-        });
-      } catch (error) {
-        this.logger.warn(
-          `Failed to save card after paid payment ${payment.id}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      }
-    }
+    await this.vaultPendingSavedCard(order, payment, saveCardPayload);
 
     await this.paymentEventsService.publishPaymentStatusUpdated(payment);
     await this.notificationsService.notifyOrderPaid(order);
     this.vendorWebhooksService.dispatchOrderEvent(order.id, 'order.paid').catch(() => {});
     this.publishOrderPaidActivity(order).catch(() => {});
+  }
+
+  /** Stores the checkbox card after the charge is paid, then clears the pending payload. */
+  private async vaultPendingSavedCard(
+    order: Order,
+    payment: Payment,
+    alreadyParsed?: SaveCardPayload | null,
+  ): Promise<void> {
+    const saveCardPayload =
+      alreadyParsed !== undefined
+        ? alreadyParsed
+        : this.parseSaveCardPayload(payment.saveCardPayload);
+    if (!saveCardPayload) {
+      return;
+    }
+
+    const customerId = saveCardPayload.customerId || order.customerId;
+    if (!customerId) {
+      this.logger.warn(`Skip save card for payment ${payment.id}: paid order has no customer`);
+      return;
+    }
+
+    try {
+      await this.usersService.persistEncryptedPaymentMethod(customerId, {
+        cardholderNameEnc: saveCardPayload.cardholderNameEnc,
+        panEnc: saveCardPayload.panEnc,
+        expiryEnc: saveCardPayload.expiryEnc,
+        lastFour: saveCardPayload.lastFour,
+        brand: saveCardPayload.brand,
+        expiryMonth: saveCardPayload.expiryMonth,
+        expiryYear: saveCardPayload.expiryYear,
+        isDefault: saveCardPayload.isDefault ?? true,
+      });
+    } catch (error) {
+      const response = error instanceof ConflictException ? error.getResponse() : undefined;
+      const code =
+        response && typeof response === 'object' && 'code' in response
+          ? (response as { code?: string }).code
+          : undefined;
+      if (code !== 'PAYMENT_METHOD_ALREADY_EXISTS') {
+        this.logger.warn(
+          `Failed to save card after paid payment ${payment.id}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        return;
+      }
+    }
+
+    payment.saveCardPayload = null;
+    await this.paymentRepository.save(payment);
   }
 
   private async appendPaymentMethodChangedIfNeeded(

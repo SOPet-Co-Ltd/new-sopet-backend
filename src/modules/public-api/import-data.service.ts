@@ -18,11 +18,22 @@ import { OrderStatus, PaymentMethod } from '../../database/entities/enums/order.
 import { PaginatedResponse } from '../../common/interfaces';
 import { guestPhoneLookupValues, normalizeThaiPhoneToLocal } from '../../common/utils/phone.util';
 import { StoresService } from '../stores/stores.service';
+import { applyDefaultMarketingInterest } from '../marketing-email/marketing-email-consent.service';
 import {
   CreateImportedAddressDto,
   CreateImportedCustomerDto,
 } from './dto/create-imported-customer.dto';
-import { CreateImportedOrderDto } from './dto/create-imported-order.dto';
+import {
+  CreateImportedOrderDto,
+  CreateImportedOrderItemDto,
+} from './dto/create-imported-order.dto';
+import { UpdateImportedOrderDto } from './dto/update-imported-order.dto';
+import { Review } from '../../database/entities/review.entity';
+import { Payment } from '../../database/entities/payment.entity';
+import { PayoutItem } from '../../database/entities/payout-item.entity';
+import { PromotionUsage } from '../../database/entities/promotion-usage.entity';
+import { Dispute } from '../../database/entities/dispute.entity';
+import { OrderStatusHistory } from '../../database/entities/order-status-history.entity';
 
 export function mapImportedCustomer(customer: Customer) {
   return {
@@ -101,6 +112,18 @@ export class ImportDataService {
     private readonly productRepository: Repository<Product>,
     @InjectRepository(ProductVariant)
     private readonly variantRepository: Repository<ProductVariant>,
+    @InjectRepository(Review)
+    private readonly reviewRepository: Repository<Review>,
+    @InjectRepository(Payment)
+    private readonly paymentRepository: Repository<Payment>,
+    @InjectRepository(PayoutItem)
+    private readonly payoutItemRepository: Repository<PayoutItem>,
+    @InjectRepository(PromotionUsage)
+    private readonly promotionUsageRepository: Repository<PromotionUsage>,
+    @InjectRepository(Dispute)
+    private readonly disputeRepository: Repository<Dispute>,
+    @InjectRepository(OrderStatusHistory)
+    private readonly orderStatusHistoryRepository: Repository<OrderStatusHistory>,
     private readonly storesService: StoresService,
     private readonly dataSource: TypeOrmDataSource,
   ) {}
@@ -133,6 +156,7 @@ export class ImportDataService {
       if (customer.source !== DataSource.PLATFORM) {
         customer.source = DataSource.VENDOR_IMPORT;
       }
+      applyDefaultMarketingInterest(customer);
       return this.customerRepository.save(customer);
     }
 
@@ -146,6 +170,7 @@ export class ImportDataService {
       isVerified: false,
       isActive: true,
     });
+    applyDefaultMarketingInterest(customer);
     return this.customerRepository.save(customer);
   }
 
@@ -258,32 +283,7 @@ export class ImportDataService {
       customer = await this.requireImportedCustomer(storeId, dto.customerId);
     }
 
-    const resolvedItems: Array<{
-      variant: ProductVariant;
-      productName: string;
-      quantity: number;
-      unitPrice: number;
-      subtotal: number;
-    }> = [];
-
-    for (const item of dto.items) {
-      const variant = await this.resolveVariant(storeId, item.productId, item.sku);
-      if (!variant) {
-        throw new BadRequestException({
-          code: 'IMPORT_ITEM_UNRESOLVED',
-          message: `Could not resolve product/sku for item "${item.productName}" — provide productId or sku for a product in this store`,
-        });
-      }
-      const unitPrice = Number(item.unitPrice);
-      const quantity = item.quantity;
-      resolvedItems.push({
-        variant,
-        productName: item.productName.trim(),
-        quantity,
-        unitPrice,
-        subtotal: Math.round(unitPrice * quantity * 100) / 100,
-      });
-    }
+    const resolvedItems = await this.resolveImportedItems(storeId, dto.items);
 
     const subtotal = resolvedItems.reduce((sum, i) => sum + i.subtotal, 0);
     const shippingFee = Number(dto.shippingFee ?? 0);
@@ -409,6 +409,263 @@ export class ImportDataService {
         totalPages: Math.ceil(total / safeLimit) || 1,
       },
     };
+  }
+
+  async updateImportedOrder(
+    storeId: string,
+    userId: string,
+    orderId: string,
+    dto: UpdateImportedOrderDto,
+  ): Promise<Order> {
+    await this.storesService.assertStoreAccess(userId, storeId);
+    this.assertHasPatchFields(dto);
+
+    const order = await this.requireImportedOrder(storeId, orderId);
+
+    let orderNumber = order.orderNumber;
+    if (dto.externalOrderNumber !== undefined) {
+      const nextNumber = buildImportOrderNumber(storeId, dto.externalOrderNumber);
+      if (nextNumber !== order.orderNumber) {
+        const existing = await this.orderRepository.findOne({ where: { orderNumber: nextNumber } });
+        if (existing && existing.id !== order.id) {
+          throw new ConflictException({
+            code: 'IMPORTED_ORDER_CONFLICT',
+            message:
+              'An imported order with this externalOrderNumber already exists for this store',
+          });
+        }
+        orderNumber = nextNumber;
+      }
+    }
+
+    let customer: Customer | null = order.customer ?? null;
+    const customerIdProvided = dto.customerId !== undefined;
+    if (customerIdProvided) {
+      customer = dto.customerId
+        ? await this.requireImportedCustomer(storeId, dto.customerId)
+        : null;
+    }
+
+    let placedAt: Date | undefined;
+    if (dto.placedAt !== undefined) {
+      placedAt = new Date(dto.placedAt);
+      if (Number.isNaN(placedAt.getTime())) {
+        throw new BadRequestException({
+          code: 'INVALID_PLACED_AT',
+          message: 'placedAt must be a valid ISO date',
+        });
+      }
+    }
+
+    const resolvedItems =
+      dto.items !== undefined ? await this.resolveImportedItems(storeId, dto.items) : null;
+
+    const shippingFee =
+      dto.shippingFee !== undefined ? Number(dto.shippingFee) : Number(order.shippingFee);
+    const subtotal =
+      resolvedItems !== null
+        ? resolvedItems.reduce((sum, i) => sum + i.subtotal, 0)
+        : Number(order.subtotal);
+    const total = Math.round((subtotal + shippingFee) * 100) / 100;
+
+    const defaultAddress =
+      customerIdProvided && customer
+        ? await this.addressRepository.findOne({
+            where: { customerId: customer.id },
+            order: { createdAt: 'DESC' },
+          })
+        : customerIdProvided
+          ? null
+          : undefined;
+
+    return this.dataSource.transaction(async (manager) => {
+      // Scalar columns only. Partial<Order> is not assignable to TypeORM's
+      // update payload because it still includes relation properties.
+      const patch = {
+        subtotal,
+        shippingFee,
+        total,
+        orderNumber,
+        ...(dto.notes !== undefined ? { notes: dto.notes.trim() || null } : {}),
+        ...(placedAt ? { paidAt: placedAt, createdAt: placedAt, updatedAt: placedAt } : {}),
+        ...(customerIdProvided
+          ? {
+              customerId: customer?.id ?? null,
+              guestPhone: customer?.phone ?? null,
+              guestName: customer?.fullName ?? null,
+              guestEmail: customer?.email ?? null,
+            }
+          : {}),
+      };
+
+      await manager.update(Order, order.id, patch);
+
+      if (resolvedItems !== null) {
+        await manager.delete(OrderItem, { orderId: order.id });
+        const placed = placedAt ?? order.paidAt ?? order.createdAt;
+        const orderItems = resolvedItems.map((item) =>
+          manager.create(OrderItem, {
+            orderId: order.id,
+            storeId,
+            variantId: item.variant.id,
+            productName: item.productName,
+            variantOptions: item.variant.options ?? {},
+            unitPrice: item.unitPrice,
+            catalogUnitPrice: item.unitPrice,
+            quantity: item.quantity,
+            subtotal: item.subtotal,
+            fulfillmentStatus: FulfillmentStatus.DELIVERED,
+            deliveredAt: placed,
+            createdAt: placed,
+            updatedAt: placed,
+          }),
+        );
+        await manager.save(OrderItem, orderItems);
+      } else if (placedAt) {
+        await manager.update(
+          OrderItem,
+          { orderId: order.id },
+          { deliveredAt: placedAt, createdAt: placedAt, updatedAt: placedAt },
+        );
+      }
+
+      if (customerIdProvided) {
+        await manager.delete(OrderShippingAddress, { orderId: order.id });
+        if (defaultAddress) {
+          await manager.save(
+            OrderShippingAddress,
+            manager.create(OrderShippingAddress, {
+              orderId: order.id,
+              savedAddressId: defaultAddress.id,
+              fullName: defaultAddress.fullName,
+              phone: defaultAddress.phone,
+              addressLine1: defaultAddress.addressLine1,
+              addressLine2: defaultAddress.addressLine2,
+              tumbon: defaultAddress.tumbon,
+              amphoe: defaultAddress.amphoe,
+              province: defaultAddress.province,
+              postalCode: defaultAddress.postalCode,
+            }),
+          );
+        }
+      }
+
+      const withRelations = await manager.findOne(Order, {
+        where: { id: order.id },
+        relations: ['items', 'items.productVariant', 'customer', 'shippingAddress'],
+      });
+      if (!withRelations) {
+        throw new NotFoundException({
+          code: 'IMPORTED_ORDER_NOT_FOUND',
+          message: 'Imported order not found for this store',
+        });
+      }
+      return withRelations;
+    });
+  }
+
+  async deleteImportedOrder(storeId: string, userId: string, orderId: string): Promise<void> {
+    await this.storesService.assertStoreAccess(userId, storeId);
+    await this.requireImportedOrder(storeId, orderId);
+
+    const [payments, payoutItems, promotionUsages, disputes, statusHistory] = await Promise.all([
+      this.paymentRepository.count({ where: { orderId } }),
+      this.payoutItemRepository.count({ where: { orderId } }),
+      this.promotionUsageRepository.count({ where: { orderId } }),
+      this.disputeRepository.count({ where: { orderId } }),
+      this.orderStatusHistoryRepository.count({ where: { orderId } }),
+    ]);
+
+    if (payments + payoutItems + promotionUsages + disputes + statusHistory > 0) {
+      throw new ConflictException({
+        code: 'IMPORTED_ORDER_IN_USE',
+        message: 'This order has platform-linked records and cannot be deleted via the Vendor API',
+      });
+    }
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager.update(Review, { orderId }, { orderId: null });
+      await manager.delete(Order, orderId);
+    });
+  }
+
+  private assertHasPatchFields(dto: UpdateImportedOrderDto): void {
+    const hasField =
+      dto.externalOrderNumber !== undefined ||
+      dto.placedAt !== undefined ||
+      dto.customerId !== undefined ||
+      dto.shippingFee !== undefined ||
+      dto.notes !== undefined ||
+      dto.items !== undefined;
+
+    if (!hasField) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'At least one field must be provided',
+      });
+    }
+  }
+
+  private async requireImportedOrder(storeId: string, orderId: string): Promise<Order> {
+    const order = await this.orderRepository.findOne({
+      where: { id: orderId, source: DataSource.VENDOR_IMPORT },
+      relations: ['items', 'customer', 'shippingAddress'],
+    });
+
+    if (
+      !order ||
+      order.items.length === 0 ||
+      !order.items.every((item) => item.storeId === storeId)
+    ) {
+      throw new NotFoundException({
+        code: 'IMPORTED_ORDER_NOT_FOUND',
+        message: 'Imported order not found for this store',
+      });
+    }
+
+    return order;
+  }
+
+  private async resolveImportedItems(
+    storeId: string,
+    items: CreateImportedOrderItemDto[],
+  ): Promise<
+    Array<{
+      variant: ProductVariant;
+      productName: string;
+      quantity: number;
+      unitPrice: number;
+      subtotal: number;
+    }>
+  > {
+    const resolvedItems: Array<{
+      variant: ProductVariant;
+      productName: string;
+      quantity: number;
+      unitPrice: number;
+      subtotal: number;
+    }> = [];
+
+    for (const item of items) {
+      const variant = await this.resolveVariant(storeId, item.productId, item.sku);
+      if (!variant) {
+        throw new BadRequestException({
+          code: 'IMPORT_ITEM_UNRESOLVED',
+          message: `Could not resolve product/sku for item "${item.productName}" — provide productId or sku for a product in this store`,
+        });
+      }
+      const unitPrice = Number(item.unitPrice);
+      const quantity = item.quantity;
+      resolvedItems.push({
+        variant,
+        productName: item.productName.trim(),
+        quantity,
+        unitPrice,
+        subtotal: Math.round(unitPrice * quantity * 100) / 100,
+      });
+    }
+
+    return resolvedItems;
   }
 
   private async requireImportedCustomer(storeId: string, customerId: string): Promise<Customer> {

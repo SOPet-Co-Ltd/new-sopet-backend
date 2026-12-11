@@ -235,6 +235,29 @@ describe('CustomersService', () => {
       expect(result.isVerified).toBe(true);
     });
 
+    it('opts in when an email is added and the customer has not chosen yet', async () => {
+      const customer = {
+        id: 'cust-1',
+        phone: '0812345678',
+        fullName: 'Test',
+        email: null,
+        marketingEmailOptIn: false,
+        marketingEmailOptInAt: null,
+        marketingEmailUnsubscribedAt: null,
+        isVerified: true,
+      };
+      customerRepo.findOne.mockResolvedValue(customer);
+
+      const result = await service.updateAsAdmin({
+        id: 'cust-1',
+        email: 'ada@example.com',
+      });
+
+      expect(result.email).toBe('ada@example.com');
+      expect(result.marketingEmailOptIn).toBe(true);
+      expect(result.marketingEmailOptInAt).toBeInstanceOf(Date);
+    });
+
     it('unverifies customer when phone changes and merges guest orders', async () => {
       const customer = {
         id: 'cust-1',

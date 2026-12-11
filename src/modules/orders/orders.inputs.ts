@@ -120,6 +120,12 @@ export class CreateOrderInput {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  platformPromotionCodes?: string[];
+
+  @Field(() => [String], { nullable: true })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
   storePromotionCodes?: string[];
 
   @Field(() => [StoreShippingSelectionInput], { nullable: true })
@@ -175,6 +181,21 @@ export class UpdateOrderStatusInput {
   @Field()
   @IsString()
   status!: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  trackingNumber?: string | null;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  fulfillmentProvider?: string | null;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  trackingUrl?: string | null;
 }
 
 @InputType()

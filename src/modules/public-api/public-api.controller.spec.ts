@@ -250,6 +250,8 @@ describe('PublicApiController', () => {
       listImportedAddresses: jest.fn(),
       createImportedOrder: jest.fn(),
       listImportedOrders: jest.fn(),
+      updateImportedOrder: jest.fn(),
+      deleteImportedOrder: jest.fn(),
     };
     analyticsService = {
       getProductSoldCounts: jest.fn().mockResolvedValue([7]),
@@ -548,5 +550,58 @@ describe('PublicApiController', () => {
 
     expect(address.source).toBe('vendor_import');
     expect(order.source).toBe('vendor_import');
+  });
+
+  it('delegates updateImportedOrder and maps response', async () => {
+    importDataService.updateImportedOrder.mockResolvedValueOnce({
+      id: 'ord-imp-1',
+      orderNumber: 'VI-test',
+      status: OrderStatus.DELIVERED,
+      customerId: null,
+      paidAt: new Date(),
+      createdAt: new Date(),
+      shippingFee: 0,
+      subtotal: 150,
+      total: 150,
+      notes: 'updated',
+      items: [
+        {
+          id: 'item-1',
+          storeId: 'store-1',
+          productName: 'Food',
+          variantId: 'v1',
+          quantity: 3,
+          unitPrice: 50,
+          subtotal: 150,
+          productVariant: { sku: 'SKU-1' },
+        },
+      ],
+    });
+
+    const result = await controller.updateImportedOrder(
+      'store-1',
+      'ord-imp-1',
+      { notes: 'updated' },
+      apiKeyAuth,
+    );
+
+    expect(importDataService.updateImportedOrder).toHaveBeenCalledWith(
+      'store-1',
+      apiKeyAuth.createdBy,
+      'ord-imp-1',
+      { notes: 'updated' },
+    );
+    expect(result.source).toBe('vendor_import');
+    expect(result.total).toBe(150);
+  });
+
+  it('delegates deleteImportedOrder', async () => {
+    await controller.deleteImportedOrder('store-1', 'ord-imp-1', apiKeyAuth);
+
+    expect(importDataService.deleteImportedOrder).toHaveBeenCalledWith(
+      'store-1',
+      apiKeyAuth.createdBy,
+      'ord-imp-1',
+    );
   });
 });

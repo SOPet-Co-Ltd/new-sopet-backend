@@ -30,7 +30,7 @@ const REGISTRY: Record<EmailTemplateKey, EmailPlaceholderInfo[]> = {
       name: 'inviteUrl',
       trustedHtml: false,
       required: true,
-      sample: 'https://admin.sopet.co.th/register?token=sample-token',
+      sample: 'https://admin.sopet.org/register?token=sample-token',
     },
   ],
   [EmailTemplateKey.ADMIN_INVITE]: [
@@ -38,7 +38,7 @@ const REGISTRY: Record<EmailTemplateKey, EmailPlaceholderInfo[]> = {
       name: 'inviteUrl',
       trustedHtml: false,
       required: true,
-      sample: 'https://admin.sopet.co.th/register/invite/admin?token=sample-token',
+      sample: 'https://admin.sopet.org/register/invite/admin?token=sample-token',
     },
   ],
   [EmailTemplateKey.STORE_MEMBER_INVITE]: [
@@ -46,7 +46,7 @@ const REGISTRY: Record<EmailTemplateKey, EmailPlaceholderInfo[]> = {
       name: 'inviteUrl',
       trustedHtml: false,
       required: true,
-      sample: 'https://admin.sopet.co.th/invite/store?token=sample-token',
+      sample: 'https://admin.sopet.org/invite/store?token=sample-token',
     },
     {
       name: 'storeName',
@@ -60,7 +60,7 @@ const REGISTRY: Record<EmailTemplateKey, EmailPlaceholderInfo[]> = {
       name: 'resetUrl',
       trustedHtml: false,
       required: true,
-      sample: 'https://admin.sopet.co.th/reset-password?token=sample-token',
+      sample: 'https://admin.sopet.org/reset-password?token=sample-token',
     },
   ],
   [EmailTemplateKey.EMAIL_VERIFICATION]: [
@@ -68,7 +68,7 @@ const REGISTRY: Record<EmailTemplateKey, EmailPlaceholderInfo[]> = {
       name: 'verifyUrl',
       trustedHtml: false,
       required: true,
-      sample: 'https://admin.sopet.co.th/verify-email?token=sample-token',
+      sample: 'https://admin.sopet.org/verify-email?token=sample-token',
     },
   ],
   [EmailTemplateKey.ORDER_PAID]: [
@@ -84,7 +84,7 @@ const REGISTRY: Record<EmailTemplateKey, EmailPlaceholderInfo[]> = {
       name: 'orderUrl',
       trustedHtml: false,
       required: true,
-      sample: 'https://sopet.co.th/user/orders/sample',
+      sample: 'https://sopet.org/user/orders/sample',
     },
     {
       name: 'itemsHtml',
@@ -102,7 +102,7 @@ const REGISTRY: Record<EmailTemplateKey, EmailPlaceholderInfo[]> = {
       name: 'orderUrl',
       trustedHtml: false,
       required: true,
-      sample: 'https://sopet.co.th/user/orders/sample',
+      sample: 'https://sopet.org/user/orders/sample',
     },
   ],
   [EmailTemplateKey.VENDOR_ACCOUNT_SUSPENDED]: [

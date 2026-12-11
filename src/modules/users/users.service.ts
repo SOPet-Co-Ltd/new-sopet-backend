@@ -31,6 +31,10 @@ import { UpdateProfileDto, CreateAddressDto, UpdateAddressDto } from './dto';
 import { JwtPayload } from '../../common/interfaces';
 import { isPendingDeletion, isDeletionRetentionExpired } from '../customers/customer-deletion.util';
 import { StorageService } from '../storage/storage.service';
+import {
+  applyDefaultMarketingInterest,
+  MarketingEmailConsentService,
+} from '../marketing-email/marketing-email-consent.service';
 
 const BEAM_PSP = 'beam';
 
@@ -74,6 +78,7 @@ export class UsersService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly storageService: StorageService,
+    private readonly marketingConsentService: MarketingEmailConsentService,
   ) {}
 
   // Get customer profile
@@ -106,10 +111,12 @@ export class UsersService {
       });
     }
 
-    Object.assign(customer, {
-      fullName: updateProfileDto.fullName,
-      email: updateProfileDto.email,
-    });
+    if (updateProfileDto.fullName !== undefined) {
+      customer.fullName = updateProfileDto.fullName;
+    }
+    if (updateProfileDto.email !== undefined) {
+      customer.email = updateProfileDto.email;
+    }
 
     if (updateProfileDto.profilePhotoUrl !== undefined) {
       const trimmedUrl = updateProfileDto.profilePhotoUrl?.trim() || null;
@@ -127,6 +134,14 @@ export class UsersService {
       customer.dateOfBirth = trimmedDate;
     }
 
+    if (updateProfileDto.marketingEmailOptIn !== undefined) {
+      return this.marketingConsentService.applyProfileOptInChange(
+        customer,
+        updateProfileDto.marketingEmailOptIn,
+      );
+    }
+
+    applyDefaultMarketingInterest(customer);
     return this.customerRepository.save(customer);
   }
 

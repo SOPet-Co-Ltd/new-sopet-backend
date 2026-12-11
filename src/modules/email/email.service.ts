@@ -8,6 +8,7 @@ export interface SendEmailOptions {
   html: string;
   text?: string;
   replyTo?: string;
+  headers?: Record<string, string>;
   /**
    * When true and Resend is configured, deliver even in development
    * (used for admin CMS explicit test sends).
@@ -24,7 +25,7 @@ export class EmailService {
 
   constructor(private readonly configService: ConfigService) {
     const apiKey = this.configService.get<string>('resend.apiKey');
-    const from = this.configService.get<string>('resend.from') || 'noreply@sopet.co.th';
+    const from = this.configService.get<string>('resend.from') || 'noreply@sopet.org';
     const fromName = this.configService.get<string>('resend.fromName') || 'Sopet Marketplace';
 
     this.isDev =
@@ -60,6 +61,7 @@ export class EmailService {
       html: options.html,
       text: options.text,
       replyTo: options.replyTo,
+      headers: options.headers,
     });
 
     if (error) {

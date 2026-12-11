@@ -46,6 +46,7 @@ import {
   CreateImportedCustomerDto,
 } from './dto/create-imported-customer.dto';
 import { CreateImportedOrderDto } from './dto/create-imported-order.dto';
+import { UpdateImportedOrderDto } from './dto/update-imported-order.dto';
 import { ListImportedQueryDto, ListPublicReviewsQueryDto } from './dto/list-imported-query.dto';
 import { ReviewSource, ReviewStatus } from '../../database/entities/review.entity';
 
@@ -412,6 +413,32 @@ export class PublicApiController {
       items: result.items.map((order) => mapImportedOrder(order, storeId)),
       pagination: result.pagination,
     };
+  }
+
+  @Patch('imported-orders/:orderId')
+  async updateImportedOrder(
+    @Param('storeId') storeId: string,
+    @Param('orderId') orderId: string,
+    @Body() dto: UpdateImportedOrderDto,
+    @ApiKeyAuth() apiKeyAuth: ApiKeyAuthContext,
+  ) {
+    const order = await this.importDataService.updateImportedOrder(
+      storeId,
+      apiKeyAuth.createdBy,
+      orderId,
+      dto,
+    );
+    return mapImportedOrder(order, storeId);
+  }
+
+  @Delete('imported-orders/:orderId')
+  @HttpCode(204)
+  async deleteImportedOrder(
+    @Param('storeId') storeId: string,
+    @Param('orderId') orderId: string,
+    @ApiKeyAuth() apiKeyAuth: ApiKeyAuthContext,
+  ): Promise<void> {
+    await this.importDataService.deleteImportedOrder(storeId, apiKeyAuth.createdBy, orderId);
   }
 
   @Get('reviews')
