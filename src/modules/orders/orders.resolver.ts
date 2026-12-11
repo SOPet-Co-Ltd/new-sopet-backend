@@ -341,6 +341,7 @@ export class OrdersResolver {
           : undefined,
         promotionCode: input.promotionCode,
         platformPromotionCode: input.platformPromotionCode,
+        platformPromotionCodes: input.platformPromotionCodes,
         storePromotionCodes: input.storePromotionCodes,
         storeShipping: input.storeShipping,
         guestPhone: input.guestPhone,
@@ -379,6 +380,11 @@ export class OrdersResolver {
       input.orderId,
       input.status as OrderStatus,
       userId,
+      {
+        trackingNumber: input.trackingNumber,
+        fulfillmentProvider: input.fulfillmentProvider,
+        trackingUrl: input.trackingUrl,
+      },
     );
 
     await this.auditLogsService.log({

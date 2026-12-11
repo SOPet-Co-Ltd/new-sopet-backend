@@ -12,12 +12,34 @@ import { SavedAddress } from '../../database/entities/saved-address.entity';
 import { Order } from '../../database/entities/order.entity';
 import { Product } from '../../database/entities/product.entity';
 import { ProductVariant } from '../../database/entities/product-variant.entity';
+import { Review } from '../../database/entities/review.entity';
+import { Payment } from '../../database/entities/payment.entity';
+import { PayoutItem } from '../../database/entities/payout-item.entity';
+import { PromotionUsage } from '../../database/entities/promotion-usage.entity';
+import { Dispute } from '../../database/entities/dispute.entity';
+import { OrderStatusHistory } from '../../database/entities/order-status-history.entity';
+import { OrderItem } from '../../database/entities/order-item.entity';
+import { OrderShippingAddress } from '../../database/entities/order-shipping-address.entity';
 import { PublicApiController } from './public-api.controller';
 import { ImportDataService } from './import-data.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Customer, SavedAddress, Order, Product, ProductVariant]),
+    TypeOrmModule.forFeature([
+      Customer,
+      SavedAddress,
+      Order,
+      OrderItem,
+      OrderShippingAddress,
+      Product,
+      ProductVariant,
+      Review,
+      Payment,
+      PayoutItem,
+      PromotionUsage,
+      Dispute,
+      OrderStatusHistory,
+    ]),
     ProductsModule,
     ApiKeysModule,
     StoresModule,

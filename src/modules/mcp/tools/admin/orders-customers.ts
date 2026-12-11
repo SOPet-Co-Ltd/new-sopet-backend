@@ -17,7 +17,9 @@ export const adminOrdersCustomersTools: SopetToolDefinition[] = [
       query AdminOrders($page: Int, $limit: Int, $search: String, $status: String) {
         adminOrders(page: $page, limit: $limit, search: $search, status: $status) {
           items {
-            id orderNumber status paymentStatus totalAmount storeId customerId createdAt
+            order { id orderNumber status paymentMethod total createdAt }
+            customer { id }
+            stores { id name }
           }
           pagination { page limit total totalPages }
         }
@@ -39,8 +41,12 @@ export const adminOrdersCustomersTools: SopetToolDefinition[] = [
     query: `
       query AdminOrder($id: String!) {
         adminOrder(id: $id) {
-          id orderNumber status paymentStatus totalAmount storeId customerId
-          shippingAddress createdAt
+          order {
+            id orderNumber status paymentMethod total createdAt
+            shippingAddress { fullName phone addressLine1 amphoe province postalCode }
+          }
+          customer { id email fullName phone }
+          stores { id name }
         }
       }
     `,
@@ -48,13 +54,25 @@ export const adminOrdersCustomersTools: SopetToolDefinition[] = [
   }),
   gqlTool({
     name: 'admin_update_order_status',
-    description: 'Update an order status as admin.',
+    description:
+      'Update an order status as admin. Cannot set paid, or start fulfillment, unless the payment is already successful. Shipped requires a tracking number and carrier. Line items and stock stay aligned with the new status.',
     role: 'admin',
     writes: true,
     inputSchema: {
       orderId: z.string().uuid(),
-      status: z.string(),
-      note: z.string().optional(),
+      status: z.enum([
+        'pending_payment',
+        'paid',
+        'processing',
+        'on_hold',
+        'shipped',
+        'delivered',
+        'cancelled',
+        'refunded',
+      ]),
+      trackingNumber: z.string().optional(),
+      fulfillmentProvider: z.string().optional(),
+      trackingUrl: z.string().optional(),
     },
     query: `
       mutation UpdateOrderStatus($input: UpdateOrderStatusInput!) {

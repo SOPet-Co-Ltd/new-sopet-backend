@@ -34,7 +34,7 @@ describe('OrdersService', () => {
   let promotionsService: { applyStackedPromotions: jest.Mock };
   let guestOrderLinkService: { mergeGuestOrders: jest.Mock };
   let customerRepository: { findActiveByPhone: jest.Mock; setEmailIfMissing: jest.Mock };
-  let inventoryService: { restoreOrderStock: jest.Mock };
+  let inventoryService: { restoreOrderStock: jest.Mock; redeductOrderStock: jest.Mock };
   let cartService: { removeItems: jest.Mock; getCart: jest.Mock };
   let vendorWebhooksService: { dispatchOrderEvent: jest.Mock };
   let saleCampaignsService: { resolveEffectiveUnitPrices: jest.Mock };
@@ -49,6 +49,7 @@ describe('OrdersService', () => {
     findOne: jest.Mock;
     update: jest.Mock;
     increment: jest.Mock;
+    query: jest.Mock;
   };
 
   const variant = {
@@ -93,7 +94,10 @@ describe('OrdersService', () => {
       findActiveByPhone: jest.fn().mockResolvedValue(null),
       setEmailIfMissing: jest.fn().mockResolvedValue(false),
     };
-    inventoryService = { restoreOrderStock: jest.fn().mockResolvedValue(true) };
+    inventoryService = {
+      restoreOrderStock: jest.fn().mockResolvedValue(true),
+      redeductOrderStock: jest.fn().mockResolvedValue(true),
+    };
     cartService = {
       removeItems: jest.fn(),
       getCart: jest.fn().mockResolvedValue({ items: [] }),
@@ -137,6 +141,12 @@ describe('OrdersService', () => {
       findOne: jest.fn().mockResolvedValue(variant),
       update: jest.fn(),
       increment: jest.fn(),
+      query: jest.fn(async (sql: string) => {
+        if (typeof sql === 'string' && sql.includes('pg_advisory_xact_lock')) {
+          return [];
+        }
+        return [];
+      }),
     };
 
     dataSource = {
@@ -144,6 +154,7 @@ describe('OrdersService', () => {
       getRepository: jest.fn().mockReturnValue({
         save: jest.fn(async (entity: unknown) => entity),
         count: jest.fn().mockResolvedValue(0),
+        findOne: jest.fn().mockResolvedValue(null),
       }),
     };
 
@@ -316,10 +327,13 @@ describe('OrdersService', () => {
   });
 
   it('creates order on happy path', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-10T05:00:00.000Z'));
+
     variantRepository.findOne.mockResolvedValue(variant);
     const savedOrder = {
       id: 'ord-1',
-      orderNumber: 'ORD-TEST',
+      orderNumber: '101226A01',
       status: OrderStatus.PENDING_PAYMENT,
       subtotal: 200,
       total: 200,
@@ -346,11 +360,14 @@ describe('OrdersService', () => {
     expect(mockManager.create).toHaveBeenCalledWith(
       Order,
       expect.objectContaining({
+        orderNumber: '101226A01',
         guestPhone: '0812345678',
         guestPayTokenHash: expect.stringMatching(/^[a-f0-9]{64}$/),
         guestPayTokenExpiresAt: expect.any(Date),
       }),
     );
+    expect(mockManager.query).toHaveBeenCalled();
+    jest.useRealTimers();
     expect(orderAuditLogsService.append).toHaveBeenCalledWith(
       mockManager,
       expect.objectContaining({
@@ -361,6 +378,68 @@ describe('OrdersService', () => {
     );
     expect(result.id).toBe('ord-1');
     expect(result.guestPayToken).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('increments Bangkok daily order number from the latest code that day', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-10T05:00:00.000Z'));
+    mockManager.query = jest.fn(async (sql: string) => {
+      if (sql.includes('pg_advisory_xact_lock')) {
+        return [];
+      }
+      return [{ order_number: '101226A03' }];
+    });
+    variantRepository.findOne.mockResolvedValue(variant);
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-1',
+      orderNumber: '101226A04',
+      status: OrderStatus.PENDING_PAYMENT,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+
+    await service.create(
+      {
+        items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+        paymentMethod: 'promptpay',
+        guestPhone: '+66812345678',
+        shippingAddress,
+      },
+      undefined,
+    );
+
+    expect(mockManager.create).toHaveBeenCalledWith(
+      Order,
+      expect.objectContaining({ orderNumber: '101226A04' }),
+    );
+    jest.useRealTimers();
+  });
+
+  it('rejects create when daily order numbers are exhausted', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-10T05:00:00.000Z'));
+    mockManager.query = jest.fn(async (sql: string) => {
+      if (sql.includes('pg_advisory_xact_lock')) {
+        return [];
+      }
+      return [{ order_number: '101226z99' }];
+    });
+    variantRepository.findOne.mockResolvedValue(variant);
+
+    await expect(
+      service.create(
+        {
+          items: [{ productId: 'p1', variantId: 'var-1', quantity: 1, price: 100 }],
+          paymentMethod: 'promptpay',
+          guestPhone: '+66812345678',
+          shippingAddress,
+        },
+        undefined,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'ORDER_NUMBER_EXHAUSTED' } });
+    jest.useRealTimers();
   });
 
   it('does not issue guest pay token for authenticated createOrder', async () => {
@@ -613,7 +692,7 @@ describe('OrdersService', () => {
     expect(promotionsService.applyStackedPromotions).toHaveBeenCalledWith(
       223.2,
       expect.any(Map),
-      'SAVE10',
+      ['SAVE10'],
       [],
       { guestPhone: '0812345678' },
       {
@@ -682,7 +761,7 @@ describe('OrdersService', () => {
     expect(promotionsService.applyStackedPromotions).toHaveBeenCalledWith(
       100,
       expect.any(Map),
-      'ONCE',
+      ['ONCE'],
       [],
       { customerId: 'cust-linked', guestPhone: '0932937667' },
       expect.objectContaining({ mode: 'apply' }),
@@ -1015,7 +1094,7 @@ describe('OrdersService', () => {
     const order = {
       id: 'ord-1',
       orderNumber: 'ORD-1',
-      status: OrderStatus.PENDING_PAYMENT,
+      status: OrderStatus.PAID,
       items: [],
       shippingAddress: {},
       storeShippings: [],
@@ -1057,7 +1136,7 @@ describe('OrdersService', () => {
     expect(order.status).toBe(OrderStatus.PENDING_PAYMENT);
   });
 
-  it('still lets admin mark a pending COD order paid', async () => {
+  it('rejects setting a pending COD order to paid when payment is not successful', async () => {
     const order = {
       id: 'ord-1',
       status: OrderStatus.PENDING_PAYMENT,
@@ -1069,13 +1148,31 @@ describe('OrdersService', () => {
     };
     orderRepository.findOne.mockResolvedValue(order);
 
-    const updated = await service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1');
-
-    expect(updated.status).toBe(OrderStatus.PAID);
-    expect(dataSource.transaction).toHaveBeenCalled();
+    await expect(service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1')).rejects.toMatchObject({
+      response: { code: 'PAYMENT_NOT_SUCCESSFUL' },
+    });
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+    expect(order.status).toBe(OrderStatus.PENDING_PAYMENT);
   });
 
-  it('updates order status and notifies', async () => {
+  it('rejects starting fulfillment while payment is still pending', async () => {
+    orderRepository.findOne.mockResolvedValue({
+      id: 'ord-1',
+      status: OrderStatus.PENDING_PAYMENT,
+      paymentMethod: PaymentMethod.COD,
+      items: [],
+      shippingAddress: {},
+      storeShippings: [],
+      statusHistory: [],
+    });
+
+    await expect(
+      service.updateStatus('ord-1', OrderStatus.PROCESSING, 'admin-1'),
+    ).rejects.toMatchObject({ response: { code: 'PAYMENT_NOT_SUCCESSFUL' } });
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('updates order status and notifies when payment is already successful', async () => {
     const order = {
       id: 'ord-1',
       status: OrderStatus.PENDING_PAYMENT,
@@ -1085,6 +1182,11 @@ describe('OrdersService', () => {
       statusHistory: [],
     };
     orderRepository.findOne.mockResolvedValue(order);
+    dataSource.getRepository.mockReturnValue({
+      save: jest.fn(async (entity: unknown) => entity),
+      count: jest.fn().mockResolvedValue(0),
+      findOne: jest.fn().mockResolvedValue({ status: 'paid' }),
+    });
 
     const updated = await service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1');
 
@@ -1160,7 +1262,14 @@ describe('OrdersService', () => {
     const order = {
       id: 'ord-1',
       status: OrderStatus.PENDING_PAYMENT,
-      items: [],
+      items: [
+        {
+          id: 'item-1',
+          fulfillmentStatus: FulfillmentStatus.PENDING,
+          previousFulfillmentStatus: null,
+          holdStartedAt: null,
+        },
+      ],
       shippingAddress: {},
       storeShippings: [],
       statusHistory: [],
@@ -1169,6 +1278,7 @@ describe('OrdersService', () => {
 
     await service.updateStatus('ord-1', OrderStatus.CANCELLED, 'admin-1');
 
+    expect(order.items[0].fulfillmentStatus).toBe(FulfillmentStatus.CANCELLED);
     expect(inventoryService.restoreOrderStock).toHaveBeenCalledWith(
       'ord-1',
       mockManager,
@@ -1285,6 +1395,128 @@ describe('OrdersService', () => {
     expect(order.status).toBe(OrderStatus.DELIVERED);
     expect(inventoryService.restoreOrderStock).not.toHaveBeenCalled();
     expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  describe('updateStatus admin repair (items + stock)', () => {
+    it('reopens a vendor-cancelled paid order to paid with pending items and re-deducts stock', async () => {
+      const order = {
+        id: 'ord-1',
+        status: OrderStatus.CANCELLED,
+        paymentMethod: PaymentMethod.PROMPTPAY,
+        paidAt: new Date('2026-01-01'),
+        items: [
+          {
+            id: 'item-1',
+            fulfillmentStatus: FulfillmentStatus.CANCELLED,
+            previousFulfillmentStatus: null,
+            holdStartedAt: null,
+            trackingNumber: null,
+            fulfillmentProvider: null,
+            trackingUrl: null,
+            shippedAt: null,
+            deliveredAt: null,
+          },
+        ],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      };
+      orderRepository.findOne.mockResolvedValue(order);
+      dataSource.getRepository.mockReturnValue({
+        save: jest.fn(async (entity: unknown) => entity),
+        count: jest.fn().mockResolvedValue(0),
+        findOne: jest.fn().mockResolvedValue({ status: 'paid' }),
+      });
+
+      await service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1');
+
+      expect(order.items[0].fulfillmentStatus).toBe(FulfillmentStatus.PENDING);
+      expect(inventoryService.redeductOrderStock).toHaveBeenCalledWith(
+        'ord-1',
+        mockManager,
+        'Order stock re-deducted after admin status reopen',
+      );
+      expect(inventoryService.restoreOrderStock).not.toHaveBeenCalled();
+    });
+
+    it('refuses to reopen a cancelled order to paid when the payment is no longer successful', async () => {
+      orderRepository.findOne.mockResolvedValue({
+        id: 'ord-1',
+        status: OrderStatus.CANCELLED,
+        paymentMethod: PaymentMethod.PROMPTPAY,
+        paidAt: new Date('2026-01-01'),
+        items: [],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      });
+      dataSource.getRepository.mockReturnValue({
+        findOne: jest.fn().mockResolvedValue({ status: 'refunded' }),
+        count: jest.fn().mockResolvedValue(0),
+      });
+
+      await expect(
+        service.updateStatus('ord-1', OrderStatus.PAID, 'admin-1'),
+      ).rejects.toMatchObject({ response: { code: 'PAYMENT_NOT_SUCCESSFUL' } });
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('requires tracking when admin sets status to shipped', async () => {
+      orderRepository.findOne.mockResolvedValue({
+        id: 'ord-1',
+        status: OrderStatus.PROCESSING,
+        items: [
+          {
+            id: 'item-1',
+            fulfillmentStatus: FulfillmentStatus.PROCESSING,
+            previousFulfillmentStatus: null,
+            holdStartedAt: null,
+          },
+        ],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      });
+
+      await expect(
+        service.updateStatus('ord-1', OrderStatus.SHIPPED, 'admin-1'),
+      ).rejects.toMatchObject({ response: { code: 'TRACKING_NUMBER_REQUIRED' } });
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('writes tracking on items when admin ships with carrier details', async () => {
+      const order = {
+        id: 'ord-1',
+        status: OrderStatus.PROCESSING,
+        items: [
+          {
+            id: 'item-1',
+            fulfillmentStatus: FulfillmentStatus.PROCESSING,
+            previousFulfillmentStatus: null,
+            holdStartedAt: null,
+            trackingNumber: null,
+            fulfillmentProvider: null,
+            trackingUrl: null,
+            shippedAt: null,
+            deliveredAt: null,
+          },
+        ],
+        shippingAddress: {},
+        storeShippings: [],
+        statusHistory: [],
+      };
+      orderRepository.findOne.mockResolvedValue(order);
+
+      await service.updateStatus('ord-1', OrderStatus.SHIPPED, 'admin-1', {
+        trackingNumber: 'TH123',
+        fulfillmentProvider: 'Kerry',
+        trackingUrl: null,
+      });
+
+      expect(order.items[0].fulfillmentStatus).toBe(FulfillmentStatus.SHIPPED);
+      expect(order.items[0].trackingNumber).toBe('TH123');
+      expect(order.items[0].fulfillmentProvider).toBe('Kerry');
+    });
   });
 
   describe('updateStatus hold hardening (AC-013–AC-015, AC-020)', () => {
@@ -1464,7 +1696,7 @@ describe('OrdersService', () => {
     expect(promotionsService.applyStackedPromotions).toHaveBeenCalledWith(
       100,
       expect.any(Map),
-      'SAVE10',
+      ['SAVE10'],
       [],
       { guestPhone: '0812345678' },
       {
@@ -1523,7 +1755,7 @@ describe('OrdersService', () => {
     expect(promotionsService.applyStackedPromotions).toHaveBeenCalledWith(
       100,
       expect.any(Map),
-      'FREESHIP',
+      ['FREESHIP'],
       [],
       { guestPhone: '0812345678' },
       expect.objectContaining({

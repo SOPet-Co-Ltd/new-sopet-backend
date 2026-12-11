@@ -484,6 +484,7 @@ input CreateOrderInput {
   notes: String
   paymentMethod: String!
   platformPromotionCode: String
+  platformPromotionCodes: [String!]
   promotionCode: String
   savedAddressId: String
   sessionId: String
@@ -943,6 +944,7 @@ type Mutation {
   markVendorOrderPaid(orderId: String!, storeId: String): OrderType!
   mergeCart(sessionId: String!): CartType!
   previewEmailContentTemplate(input: PreviewEmailContentTemplateInput!): EmailPreviewResultType!
+  previewStackedPromotions(input: PreviewStackedPromotionsInput!): PreviewStackedPromotionsResult!
   publishProduct(id: String!): ProductType!
   publishProducts(ids: [String!]!): BatchPublishProductsResultType!
   reactivateAccount(input: ReactivateAccountInput!): CustomerAuthPayload!
@@ -1164,6 +1166,15 @@ type OrderPromotionApplicationType {
   storeId: String
 }
 
+type OrderPromotionUsageType {
+  code: String!
+  discountAmount: Float!
+  name: String!
+  promotionId: String!
+  scope: String!
+  storeId: String
+}
+
 type OrderShippingAddressType {
   addressLine1: String!
   addressLine2: String
@@ -1230,6 +1241,7 @@ type OrderType {
   orderNumber: String!
   paymentMethod: String!
   promotionApplications: [OrderPromotionApplicationType!]!
+  promotionUsages: [OrderPromotionUsageType!]
   shippingAddress: OrderShippingAddressType
   shippingFee: Float!
   status: String!
@@ -1377,6 +1389,38 @@ input PreviewEmailContentTemplateInput {
   variablesJson: String
 }
 
+type PreviewStackedPromotionItemType {
+  code: String!
+  discountAmount: Float!
+  freeUnits: Int!
+  id: String!
+  name: String!
+  scope: String!
+  storeId: String
+  type: String!
+}
+
+input PreviewStackedPromotionsInput {
+  guestPhone: String
+  lines: [ValidatePromotionLineInput!]
+  platformPromotionCodes: [String!]
+  shippingFee: Float
+  storePromotionCodes: [String!]
+  storeShippingFees: [PreviewStoreShippingFeeInput!]
+  subtotal: Float!
+}
+
+type PreviewStackedPromotionsResult {
+  discountAmount: Float!
+  freeUnits: Int!
+  items: [PreviewStackedPromotionItemType!]!
+}
+
+input PreviewStoreShippingFeeInput {
+  shippingFee: Float!
+  storeId: String!
+}
+
 type ProductConnection {
   items: [ProductType!]!
   pagination: PaginationMeta!
@@ -1507,6 +1551,7 @@ type PromotionValidationResult {
   freeUnits: Int
   ineligibilityReason: String
   name: String!
+  type: String!
 }
 
 type Query {
@@ -2283,8 +2328,11 @@ input UpdateOrderShippingAddressAsAdminInput {
 }
 
 input UpdateOrderStatusInput {
+  fulfillmentProvider: String
   orderId: String!
   status: String!
+  trackingNumber: String
+  trackingUrl: String
 }
 
 input UpdatePetTypeInput {

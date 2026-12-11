@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Order, OrderStatus, PaymentMethod } from '../../database/entities/order.entity';
 import { Payment } from '../../database/entities/payment.entity';
 import { FulfillmentStatus, OrderItem } from '../../database/entities/order-item.entity';
@@ -64,6 +64,21 @@ import {
   OrderAuditActorType,
   OrderAuditEventType,
 } from '../order-audit-logs/order-audit-log.constants';
+import {
+  advisoryLockKeyForDayPrefix,
+  dailyOrderNumberFromIndex,
+  DailyOrderNumberExhaustedError,
+  formatBangkokDayPrefix,
+  nextDailyOrderNumberIndex,
+  parseDailyOrderNumberIndex,
+} from './order-number';
+import {
+  applyAdminStatusToOrderItems,
+  assertPaymentSuccessfulForOrderStatus,
+  isReopeningFromTerminal,
+  orderStatusChangeRequiresSuccessfulPayment,
+  parseAdminShipmentInput,
+} from './admin-order-status.util';
 
 export interface StoreShippingSelection {
   storeId: string;
@@ -120,10 +135,40 @@ export class OrdersService {
     private beamRefundService: BeamRefundService,
   ) {}
 
-  private generateOrderNumber(): string {
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-    return `ORD-${timestamp}-${random}`;
+  private async allocateOrderNumber(manager: EntityManager): Promise<string> {
+    const dayPrefix = formatBangkokDayPrefix(new Date());
+    const lockKey = advisoryLockKeyForDayPrefix(dayPrefix);
+
+    await manager.query('SELECT pg_advisory_xact_lock($1::bigint)', [lockKey]);
+
+    const pattern = `^${dayPrefix}[A-Za-z][0-9]{2}$`;
+    const rows: Array<{ order_number: string }> = await manager.query(
+      `SELECT order_number
+       FROM orders
+       WHERE order_number ~ $1
+       ORDER BY ascii(substring(order_number from 7 for 1)) DESC,
+                substring(order_number from 8 for 2)::int DESC
+       LIMIT 1`,
+      [pattern],
+    );
+
+    const lastNumber = rows[0]?.order_number ?? null;
+    const lastIndex = lastNumber ? parseDailyOrderNumberIndex(lastNumber, dayPrefix) : null;
+
+    let nextIndex: number;
+    try {
+      nextIndex = nextDailyOrderNumberIndex(lastIndex);
+    } catch (error) {
+      if (error instanceof DailyOrderNumberExhaustedError) {
+        throw new BadRequestException({
+          code: 'ORDER_NUMBER_EXHAUSTED',
+          message: 'Daily order number capacity reached',
+        });
+      }
+      throw error;
+    }
+
+    return dailyOrderNumberFromIndex(dayPrefix, nextIndex);
   }
 
   private resolveAmphoe(shippingAddress: ShippingAddressDto): string {
@@ -296,6 +341,7 @@ export class OrdersService {
       paymentMethod,
       promotionCode,
       platformPromotionCode,
+      platformPromotionCodes,
       storePromotionCodes,
       storeShipping,
       guestPhone,
@@ -431,14 +477,20 @@ export class OrdersService {
     let discountsByPromotionId: Record<string, number> = {};
 
     const codes = storePromotionCodes ?? (promotionCode ? [promotionCode] : []);
-    if (platformPromotionCode || codes.length) {
+    const resolvedPlatformCodes =
+      platformPromotionCodes !== undefined
+        ? platformPromotionCodes
+        : platformPromotionCode
+          ? [platformPromotionCode]
+          : [];
+    if (resolvedPlatformCodes.length > 0 || codes.length > 0) {
       const storeShippingFees = new Map(
         shippingRecords.map((record) => [record.storeId as string, Number(record.shippingFee)]),
       );
       const stacked = await this.promotionsService.applyStackedPromotions(
         subtotal,
         storeSubtotals,
-        platformPromotionCode,
+        resolvedPlatformCodes,
         codes,
         customerId
           ? { customerId }
@@ -470,8 +522,9 @@ export class OrdersService {
     const guestPayTokenIssue = !customerId && normalizedGuestPhone ? issueGuestPayToken() : null;
 
     const orderId = await this.dataSource.transaction(async (manager) => {
+      const orderNumber = await this.allocateOrderNumber(manager);
       const order = manager.create(Order, {
-        orderNumber: this.generateOrderNumber(),
+        orderNumber,
         customerId: linkedCustomerId,
         guestPhone: normalizedGuestPhone ?? null,
         guestName: guestName ?? null,
@@ -1365,9 +1418,20 @@ export class OrdersService {
     return this.findOne(orderId);
   }
 
-  async updateStatus(id: string, status: OrderStatus, userId?: string): Promise<Order> {
+  async updateStatus(
+    id: string,
+    status: OrderStatus,
+    userId?: string,
+    shipmentInput?: {
+      trackingNumber?: string | null;
+      fulfillmentProvider?: string | null;
+      trackingUrl?: string | null;
+    },
+  ): Promise<Order> {
     const order = await this.findOne(id);
     const previousStatus = order.status;
+    const shipment = parseAdminShipmentInput(status, shipmentInput);
+    const reopening = isReopeningFromTerminal(previousStatus, status);
 
     if (
       order.paymentMethod === PaymentMethod.BANK_TRANSFER &&
@@ -1383,12 +1447,21 @@ export class OrdersService {
     if (
       status === OrderStatus.PAID &&
       previousStatus !== OrderStatus.PAID &&
-      isBeamPaymentMethod(order.paymentMethod)
+      isBeamPaymentMethod(order.paymentMethod) &&
+      !reopening
     ) {
       throw new BadRequestException({
         code: 'BEAM_PAYMENT_NOT_MANUAL',
         message: 'Beam payments are confirmed only by the Beam payment callback',
       });
+    }
+
+    if (orderStatusChangeRequiresSuccessfulPayment(previousStatus, status)) {
+      const payment = await this.dataSource.getRepository(Payment).findOne({
+        where: { orderId: id },
+        order: { createdAt: 'DESC' },
+      });
+      assertPaymentSuccessfulForOrderStatus(previousStatus, status, payment?.status ?? null);
     }
 
     assertNotManualHoldTransition(previousStatus, status);
@@ -1408,7 +1481,7 @@ export class OrdersService {
           )
         : [];
 
-    const isAdminHoldExit =
+    const exitingHoldOnTerminal =
       (status === OrderStatus.CANCELLED || status === OrderStatus.REFUNDED) &&
       (previousStatus === OrderStatus.ON_HOLD ||
         order.items.some((item) => item.fulfillmentStatus === FulfillmentStatus.ON_HOLD));
@@ -1416,25 +1489,26 @@ export class OrdersService {
     order.status = status;
 
     await this.dataSource.transaction(async (manager) => {
+      const now = new Date();
       if (status === OrderStatus.PAID) {
-        order.paidAt = new Date();
+        order.paidAt = order.paidAt ?? now;
       }
 
-      if (isAdminHoldExit) {
-        const now = new Date();
-        for (const item of order.items) {
-          if (item.fulfillmentStatus === FulfillmentStatus.ON_HOLD) {
-            item.fulfillmentStatus = FulfillmentStatus.CANCELLED;
-            item.previousFulfillmentStatus = null;
-            item.holdStartedAt = null;
-            item.updatedAt = now;
-          } else if (status === OrderStatus.CANCELLED || status === OrderStatus.REFUNDED) {
-            item.fulfillmentStatus = FulfillmentStatus.CANCELLED;
-            item.updatedAt = now;
-          }
-        }
-        order.previousStatus = null;
+      if (order.items.length > 0) {
+        applyAdminStatusToOrderItems(order.items, status, shipment, now);
         await manager.save(OrderItem, order.items);
+      }
+
+      if (exitingHoldOnTerminal) {
+        order.previousStatus = null;
+      }
+
+      if (reopening) {
+        await this.inventoryService.redeductOrderStock(
+          id,
+          manager,
+          'Order stock re-deducted after admin status reopen',
+        );
       }
 
       await manager.save(order);

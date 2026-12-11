@@ -25,6 +25,17 @@ describe('exception-response.util', () => {
     });
   });
 
+  it('copies promotionCode onto details for GraphQL clients', () => {
+    const result = responseFromHttpException(
+      new BadRequestException({
+        code: 'PROMOTION_STORE',
+        message: 'Promotion not valid for this store',
+        promotionCode: 'SAVE10',
+      }),
+    );
+    expect(result.details).toEqual({ promotionCode: 'SAVE10' });
+  });
+
   it('maps unique constraint violations to CONFLICT', () => {
     const error = new QueryFailedError('INSERT', [], {
       code: '23505',

@@ -57,7 +57,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
     query: `
       query VendorOrders($storeId: String!, $page: Int, $limit: Int, $status: String, $search: String) {
         vendorOrders(storeId: $storeId, page: $page, limit: $limit, status: $status, search: $search) {
-          items { id orderNumber status paymentStatus totalAmount createdAt }
+          items { id orderNumber status paymentMethod total createdAt }
           pagination { page limit total totalPages }
         }
       }
@@ -82,7 +82,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
     query: `
       query VendorOrder($storeId: String!, $id: String!) {
         vendorOrder(storeId: $storeId, id: $id) {
-          id orderNumber status paymentStatus totalAmount createdAt
+          id orderNumber status paymentMethod total createdAt
         }
       }
     `,
@@ -144,6 +144,23 @@ export const storeOpsTools: SopetToolDefinition[] = [
     pick: 'cancelVendorOrder',
   }),
   gqlTool({
+    name: 'store_mark_order_paid',
+    description:
+      'Confirm a pending COD order as paid. Beam and bank-transfer orders are rejected; those become paid only after the payment itself succeeds.',
+    role: 'store',
+    writes: true,
+    inputSchema: {
+      storeId: storeIdField.optional(),
+      orderId: z.string().uuid(),
+    },
+    query: `
+      mutation MarkVendorOrderPaid($storeId: String, $orderId: String!) {
+        markVendorOrderPaid(storeId: $storeId, orderId: $orderId) { id orderNumber status }
+      }
+    `,
+    pick: 'markVendorOrderPaid',
+  }),
+  gqlTool({
     name: 'store_list_promotions',
     description: 'List promotions for a store.',
     role: 'store',
@@ -166,6 +183,22 @@ export const storeOpsTools: SopetToolDefinition[] = [
       limit: args.limit ?? 20,
     }),
     pick: 'storePromotions',
+  }),
+  gqlTool({
+    name: 'store_get_promotion',
+    description: 'Get one store promotion by id.',
+    role: 'store',
+    inputSchema: {
+      storeId: storeIdField.optional(),
+      id: z.string().uuid(),
+    },
+    query: `
+      query Promotion($id: String!) {
+        promotion(id: $id) { id name type isActive code storeId startsAt expiresAt }
+      }
+    `,
+    variables: (args) => ({ id: args.id }),
+    pick: 'promotion',
   }),
   gqlTool({
     name: 'store_create_promotion',
@@ -196,6 +229,59 @@ export const storeOpsTools: SopetToolDefinition[] = [
     pick: 'createPromotion',
   }),
   gqlTool({
+    name: 'store_update_promotion',
+    description: 'Update a store promotion.',
+    role: 'store',
+    writes: true,
+    inputSchema: {
+      storeId: storeIdField.optional(),
+      id: z.string().uuid(),
+      name: z.string().optional(),
+      code: z.string().optional(),
+      type: z.string().optional(),
+      discountValue: z.number().optional(),
+      startsAt: z.string().optional(),
+      expiresAt: z.string().optional(),
+      isActive: z.boolean().optional(),
+      autoApply: z.boolean().optional(),
+      minPurchaseAmount: z.number().optional(),
+      maxDiscountAmount: z.number().optional(),
+      usageLimit: z.number().int().optional(),
+      usagePerCustomer: z.number().int().optional(),
+      description: z.string().optional(),
+    },
+    query: `
+      mutation UpdatePromotion($id: String!, $input: UpdatePromotionInput!) {
+        updatePromotion(id: $id, input: $input) { id name type isActive code }
+      }
+    `,
+    variables: (args) => {
+      const input = { ...args };
+      const id = input.id as string;
+      delete input.id;
+      delete input.storeId;
+      return { id, input };
+    },
+    pick: 'updatePromotion',
+  }),
+  gqlTool({
+    name: 'store_delete_promotion',
+    description: 'Delete a store promotion.',
+    role: 'store',
+    writes: true,
+    inputSchema: {
+      storeId: storeIdField.optional(),
+      id: z.string().uuid(),
+    },
+    query: `
+      mutation DeletePromotion($id: String!) {
+        deletePromotion(id: $id)
+      }
+    `,
+    variables: (args) => ({ id: args.id }),
+    pick: 'deletePromotion',
+  }),
+  gqlTool({
     name: 'store_list_sale_campaigns',
     description: 'List sale campaigns for a store.',
     role: 'store',
@@ -208,6 +294,22 @@ export const storeOpsTools: SopetToolDefinition[] = [
       }
     `,
     pick: 'storeSaleCampaigns',
+  }),
+  gqlTool({
+    name: 'store_get_sale_campaign',
+    description: 'Get one sale campaign by id.',
+    role: 'store',
+    inputSchema: {
+      storeId: storeIdField.optional(),
+      id: z.string().uuid(),
+    },
+    query: `
+      query SaleCampaign($id: String!) {
+        saleCampaign(id: $id) { id name isActive startsAt expiresAt storeId }
+      }
+    `,
+    variables: (args) => ({ id: args.id }),
+    pick: 'saleCampaign',
   }),
   gqlTool({
     name: 'store_create_sale_campaign',
@@ -235,6 +337,61 @@ export const storeOpsTools: SopetToolDefinition[] = [
     `,
     variables: (args) => ({ input: args }),
     pick: 'createSaleCampaign',
+  }),
+  gqlTool({
+    name: 'store_update_sale_campaign',
+    description: 'Update a sale campaign.',
+    role: 'store',
+    writes: true,
+    inputSchema: {
+      storeId: storeIdField.optional(),
+      id: z.string().uuid(),
+      name: z.string().optional(),
+      startsAt: z.string().optional(),
+      expiresAt: z.string().optional(),
+      isActive: z.boolean().optional(),
+      description: z.string().optional(),
+      priority: z.number().int().optional(),
+      items: z
+        .array(
+          z.object({
+            productId: z.string().uuid(),
+            discountType: z.string().optional(),
+            discountValue: z.number().optional(),
+          }),
+        )
+        .optional(),
+    },
+    query: `
+      mutation UpdateSaleCampaign($id: String!, $input: UpdateSaleCampaignInput!) {
+        updateSaleCampaign(id: $id, input: $input) { id name isActive }
+      }
+    `,
+    variables: (args) => {
+      const input = { ...args };
+      const id = input.id as string;
+      delete input.id;
+      delete input.storeId;
+      return { id, input };
+    },
+    pick: 'updateSaleCampaign',
+  }),
+  gqlTool({
+    name: 'store_delete_sale_campaign',
+    description: 'Delete a sale campaign.',
+    role: 'store',
+    writes: true,
+    inputSchema: {
+      storeId: storeIdField.optional(),
+      id: z.string().uuid(),
+    },
+    query: `
+      mutation DeleteSaleCampaign($id: String!) {
+        deleteSaleCampaign(id: $id)
+      }
+    `,
+    variables: (args) => ({ id: args.id }),
+    pick: 'deleteSaleCampaign',
   }),
   gqlTool({
     name: 'store_list_shipping_options',
@@ -276,6 +433,48 @@ export const storeOpsTools: SopetToolDefinition[] = [
       return { storeId, input };
     },
     pick: 'createShippingOption',
+  }),
+  gqlTool({
+    name: 'store_update_shipping_option',
+    description: 'Update a store shipping option.',
+    role: 'store',
+    writes: true,
+    inputSchema: {
+      storeId: storeIdField.optional(),
+      id: z.string().uuid(),
+      name: z.string().optional(),
+      price: z.number().optional(),
+      description: z.string().optional(),
+      providerId: z.string().uuid().optional(),
+      isActive: z.boolean().optional(),
+      sortOrder: z.number().int().optional(),
+    },
+    query: `
+      mutation UpdateShippingOption($storeId: String, $id: String!, $input: UpdateShippingOptionInput!) {
+        updateShippingOption(storeId: $storeId, id: $id, input: $input) { id name price isActive }
+      }
+    `,
+    variables: (args) => {
+      const { storeId, id, ...input } = args;
+      return { storeId, id, input };
+    },
+    pick: 'updateShippingOption',
+  }),
+  gqlTool({
+    name: 'store_delete_shipping_option',
+    description: 'Delete a store shipping option.',
+    role: 'store',
+    writes: true,
+    inputSchema: {
+      storeId: storeIdField.optional(),
+      id: z.string().uuid(),
+    },
+    query: `
+      mutation DeleteShippingOption($storeId: String, $id: String!) {
+        deleteShippingOption(storeId: $storeId, id: $id)
+      }
+    `,
+    pick: 'deleteShippingOption',
   }),
   gqlTool({
     name: 'store_list_reviews',
@@ -322,6 +521,26 @@ export const storeOpsTools: SopetToolDefinition[] = [
       return { input };
     },
     pick: 'createReviewReply',
+  }),
+  gqlTool({
+    name: 'store_update_review_reply',
+    description: 'Update a review reply for the store.',
+    role: 'store',
+    writes: true,
+    inputSchema: {
+      storeId: storeIdField.optional(),
+      replyId: z.string().uuid(),
+      body: z.string().min(1),
+    },
+    query: `
+      mutation UpdateReviewReply($input: UpdateReviewReplyInput!) {
+        updateReviewReply(input: $input) { id body reviewId }
+      }
+    `,
+    variables: (args) => ({
+      input: { replyId: args.replyId, body: args.body },
+    }),
+    pick: 'updateReviewReply',
   }),
   gqlTool({
     name: 'store_list_members',
