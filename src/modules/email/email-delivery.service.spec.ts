@@ -9,8 +9,8 @@ function createDeliveryService() {
   const renderer = { renderForSend: jest.fn() };
   const configService = {
     get: (key: string) => {
-      if (key === 'app.adminPanelUrl') return 'https://admin.sopet.co.th';
-      if (key === 'app.apiUrl') return 'https://api.sopet.co.th';
+      if (key === 'app.adminPanelUrl') return 'https://admin.sopet.org';
+      if (key === 'app.apiUrl') return 'https://api.sopet.org';
       return undefined;
     },
   } as unknown as ConfigService;
@@ -34,8 +34,8 @@ describe('EmailDeliveryService', () => {
     await delivery.sendVendorInvite('vendor@example.com', 'tok123');
 
     expect(renderer.renderForSend).toHaveBeenCalledWith(EmailTemplateKey.VENDOR_INVITE, {
-      vars: { inviteUrl: 'https://admin.sopet.co.th/register?token=tok123' },
-      fallbackParams: { inviteUrl: 'https://admin.sopet.co.th/register?token=tok123' },
+      vars: { inviteUrl: 'https://admin.sopet.org/register?token=tok123' },
+      fallbackParams: { inviteUrl: 'https://admin.sopet.org/register?token=tok123' },
     });
     expect(emailService.send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -53,8 +53,8 @@ describe('EmailDeliveryService', () => {
     await delivery.sendPasswordReset('user@example.com', 'reset-token');
 
     expect(renderer.renderForSend).toHaveBeenCalledWith(EmailTemplateKey.PASSWORD_RESET, {
-      vars: { resetUrl: 'https://admin.sopet.co.th/reset-password?token=reset-token' },
-      fallbackParams: { resetUrl: 'https://admin.sopet.co.th/reset-password?token=reset-token' },
+      vars: { resetUrl: 'https://admin.sopet.org/reset-password?token=reset-token' },
+      fallbackParams: { resetUrl: 'https://admin.sopet.org/reset-password?token=reset-token' },
     });
     expect(emailService.send).toHaveBeenCalledTimes(1);
   });
@@ -73,7 +73,7 @@ describe('EmailDeliveryService', () => {
       discountAmount: 0,
       shippingFee: 50,
       total: 150,
-      orderUrl: 'https://sopet.co.th/orders/1',
+      orderUrl: 'https://sopet.org/orders/1',
     };
 
     await delivery.sendOrderPaid('customer@example.com', params);
@@ -102,7 +102,7 @@ describe('EmailDeliveryService', () => {
     await delivery.sendOrderStatusChanged('customer@example.com', {
       orderNumber: 'ORD-1',
       status: 'shipped',
-      orderUrl: 'https://sopet.co.th/orders/1',
+      orderUrl: 'https://sopet.org/orders/1',
     });
 
     const [, options] = renderer.renderForSend.mock.calls[0];

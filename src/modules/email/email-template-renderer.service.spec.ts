@@ -57,7 +57,7 @@ function createRenderer(): Mocks {
   const contentRepo = { findOne: jest.fn() };
   const containerRepo = { findOne: jest.fn() };
   const configService = {
-    get: (key: string) => (key === 'app.apiUrl' ? 'https://api.sopet.co.th' : undefined),
+    get: (key: string) => (key === 'app.apiUrl' ? 'https://api.sopet.org' : undefined),
   } as unknown as ConfigService;
   const cache = new EmailTemplateCacheService(configService);
 
@@ -81,16 +81,16 @@ describe('EmailTemplateRendererService', () => {
       containerRepo.findOne.mockResolvedValue(container);
 
       const result = await renderer.renderForSend(EmailTemplateKey.PASSWORD_RESET, {
-        vars: { resetUrl: 'https://sopet.co.th/reset?token=abc' },
-        fallbackParams: { resetUrl: 'https://sopet.co.th/reset?token=abc' },
+        vars: { resetUrl: 'https://sopet.org/reset?token=abc' },
+        fallbackParams: { resetUrl: 'https://sopet.org/reset?token=abc' },
       });
 
       expect(result.subject).toBe('รีเซ็ตรหัสผ่าน Sopet');
-      expect(result.html).toContain('https://sopet.co.th/reset?token=abc');
-      expect(result.html).toContain('https://api.sopet.co.th/images/email/sopet-logo-white.png');
+      expect(result.html).toContain('https://sopet.org/reset?token=abc');
+      expect(result.html).toContain('https://api.sopet.org/images/email/sopet-logo-white.png');
       expect(result.html).not.toContain('{{{content}}}');
       expect(result.html).not.toContain('{{resetUrl}}');
-      expect(result.text).toContain('https://sopet.co.th/reset?token=abc');
+      expect(result.text).toContain('https://sopet.org/reset?token=abc');
     });
 
     it('escapes scalar values in the body but injects itemsHtml raw for order_paid', async () => {
@@ -109,7 +109,7 @@ describe('EmailTemplateRendererService', () => {
           discountAmount: '฿0',
           shippingFee: '฿50',
           total: '฿150',
-          orderUrl: 'https://sopet.co.th/orders/1',
+          orderUrl: 'https://sopet.org/orders/1',
           itemsHtml,
         },
         fallbackParams: {
@@ -121,7 +121,7 @@ describe('EmailTemplateRendererService', () => {
           discountAmount: 0,
           shippingFee: 50,
           total: 150,
-          orderUrl: 'https://sopet.co.th/orders/1',
+          orderUrl: 'https://sopet.org/orders/1',
         },
       });
 
@@ -138,12 +138,12 @@ describe('EmailTemplateRendererService', () => {
       contentRepo.findOne.mockResolvedValue(buildContent(EmailTemplateKey.PASSWORD_RESET));
 
       await renderer.renderForSend(EmailTemplateKey.PASSWORD_RESET, {
-        vars: { resetUrl: 'https://sopet.co.th/reset' },
-        fallbackParams: { resetUrl: 'https://sopet.co.th/reset' },
+        vars: { resetUrl: 'https://sopet.org/reset' },
+        fallbackParams: { resetUrl: 'https://sopet.org/reset' },
       });
       await renderer.renderForSend(EmailTemplateKey.PASSWORD_RESET, {
-        vars: { resetUrl: 'https://sopet.co.th/reset' },
-        fallbackParams: { resetUrl: 'https://sopet.co.th/reset' },
+        vars: { resetUrl: 'https://sopet.org/reset' },
+        fallbackParams: { resetUrl: 'https://sopet.org/reset' },
       });
 
       expect(contentRepo.findOne).toHaveBeenCalledTimes(1);
@@ -156,12 +156,12 @@ describe('EmailTemplateRendererService', () => {
       contentRepo.findOne.mockResolvedValue(null);
 
       const result = await renderer.renderForSend(EmailTemplateKey.PASSWORD_RESET, {
-        vars: { resetUrl: 'https://sopet.co.th/reset' },
-        fallbackParams: { resetUrl: 'https://sopet.co.th/reset' },
+        vars: { resetUrl: 'https://sopet.org/reset' },
+        fallbackParams: { resetUrl: 'https://sopet.org/reset' },
       });
 
       expect(result.subject).toBe('รีเซ็ตรหัสผ่าน Sopet');
-      expect(result.html).toContain('https://sopet.co.th/reset');
+      expect(result.html).toContain('https://sopet.org/reset');
       expect(result.html).not.toContain('<script');
     });
 
@@ -177,8 +177,8 @@ describe('EmailTemplateRendererService', () => {
       );
 
       const result = await renderer.renderForSend(EmailTemplateKey.PASSWORD_RESET, {
-        vars: { resetUrl: 'https://sopet.co.th/reset' },
-        fallbackParams: { resetUrl: 'https://sopet.co.th/reset' },
+        vars: { resetUrl: 'https://sopet.org/reset' },
+        fallbackParams: { resetUrl: 'https://sopet.org/reset' },
       });
 
       expect(result.subject).toBe('รีเซ็ตรหัสผ่าน Sopet');
@@ -192,8 +192,8 @@ describe('EmailTemplateRendererService', () => {
       containerRepo.findOne.mockResolvedValue(null);
 
       const result = await renderer.renderForSend(EmailTemplateKey.PASSWORD_RESET, {
-        vars: { resetUrl: 'https://sopet.co.th/reset' },
-        fallbackParams: { resetUrl: 'https://sopet.co.th/reset' },
+        vars: { resetUrl: 'https://sopet.org/reset' },
+        fallbackParams: { resetUrl: 'https://sopet.org/reset' },
       });
 
       expect(result.subject).toBe('รีเซ็ตรหัสผ่าน Sopet');

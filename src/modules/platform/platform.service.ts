@@ -115,7 +115,7 @@ export class PlatformService {
         process.env.STOREFRONT_URL ||
         'http://localhost:3000',
       currency: 'THB',
-      supportEmail: process.env.PLATFORM_SUPPORT_EMAIL || 'support@sopet.co.th',
+      supportEmail: process.env.PLATFORM_SUPPORT_EMAIL || 'support@sopet.org',
     };
   }
 

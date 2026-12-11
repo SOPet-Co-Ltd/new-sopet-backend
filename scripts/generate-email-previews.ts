@@ -26,26 +26,26 @@ const previews = [
   {
     file: '01-vendor-invite.html',
     template: vendorInviteTemplate(brand, {
-      inviteUrl: 'https://admin.sopet.co.th/register?token=mock-vendor-token',
+      inviteUrl: 'https://admin.sopet.org/register?token=mock-vendor-token',
     }),
   },
   {
     file: '02-admin-invite.html',
     template: adminInviteTemplate(brand, {
-      inviteUrl: 'https://admin.sopet.co.th/register?adminToken=mock-admin-token',
+      inviteUrl: 'https://admin.sopet.org/register?adminToken=mock-admin-token',
     }),
   },
   {
     file: '03-store-member-invite.html',
     template: storeMemberInviteTemplate(brand, {
-      inviteUrl: 'https://admin.sopet.co.th/invite/store?token=mock-store-token',
+      inviteUrl: 'https://admin.sopet.org/invite/store?token=mock-store-token',
       storeName: 'เพ็ทแฮปปี้',
     }),
   },
   {
     file: '04-password-reset.html',
     template: passwordResetTemplate(brand, {
-      resetUrl: 'https://admin.sopet.co.th/reset-password?token=mock-reset-token',
+      resetUrl: 'https://admin.sopet.org/reset-password?token=mock-reset-token',
     }),
   },
   {
@@ -81,7 +81,7 @@ const previews = [
       discountAmount: 100,
       shippingFee: 79,
       total: 1385,
-      orderUrl: 'https://sopet.co.th/user/orders/mock-order-id',
+      orderUrl: 'https://sopet.org/user/orders/mock-order-id',
     }),
   },
   {
@@ -90,7 +90,7 @@ const previews = [
       orderNumber: 'ORD-20250711-0042',
       status: 'shipped',
       orderDate: '11 กรกฎาคม 2568 เวลา 20:15',
-      orderUrl: 'https://sopet.co.th/user/orders/mock-order-id',
+      orderUrl: 'https://sopet.org/user/orders/mock-order-id',
     }),
   },
 ];
