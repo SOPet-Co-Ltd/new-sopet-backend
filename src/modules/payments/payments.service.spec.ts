@@ -2729,6 +2729,36 @@ describe('PaymentsService handleBeamWebhook', () => {
     service = module.get(PaymentsService);
   });
 
+  it('vaults the save-card payload when the charge succeeds', async () => {
+    order.customerId = 'cust-1';
+    order.paymentMethod = PaymentMethod.CREDIT_CARD;
+    payment.paymentMethod = PaymentMethod.CREDIT_CARD;
+    payment.saveCardPayload = JSON.stringify({
+      cardholderNameEnc: 'enc-name',
+      panEnc: 'enc-pan',
+      expiryEnc: 'enc-exp',
+      lastFour: '1111',
+      brand: 'visa',
+      expiryMonth: 12,
+      expiryYear: 2030,
+      isDefault: true,
+      customerId: 'cust-1',
+    });
+    beamServiceMock.getCharge.mockResolvedValue({
+      chargeId: CHARGE_ID,
+      status: 'SUCCEEDED',
+      amount: 30000,
+    });
+
+    await service.handleBeamWebhook({ chargeId: CHARGE_ID });
+
+    expect(usersServiceMock.persistEncryptedPaymentMethod).toHaveBeenCalledWith(
+      'cust-1',
+      expect.objectContaining({ lastFour: '1111', isDefault: true }),
+    );
+    expect(payment.saveCardPayload).toBeNull();
+  });
+
   it('marks order paid on SUCCEEDED when amount matches', async () => {
     beamServiceMock.getCharge.mockResolvedValue({
       chargeId: CHARGE_ID,
