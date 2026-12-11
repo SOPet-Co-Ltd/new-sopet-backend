@@ -711,7 +711,40 @@ describe('PromotionsService', () => {
       await expect(service.validateCode('STORE10', 1000, 'store-b')).rejects.toMatchObject({
         response: {
           code: 'PROMOTION_STORE',
-          message: 'ไม่สามารถใช้โค้ดส่วนลดนี้ได้ โค้ดนี้ใช้ได้เฉพาะร้าน QA Limit Test 24Nov',
+          message: 'โค้ดนี้ใช้ได้เฉพาะร้าน QA Limit Test 24Nov',
+          details: { storeName: 'QA Limit Test 24Nov' },
+        },
+      });
+    });
+
+    it('names the owning store when a stacked store code is not in the cart', async () => {
+      promotionRepository.findOne.mockResolvedValue({
+        ...mockPromotion,
+        scope: PromotionScope.STORE,
+        storeId: 'store-a',
+        code: 'QASHAWN999',
+      });
+      promotionRepository.manager = {
+        getRepository: () => ({
+          findOne: jest.fn().mockResolvedValue({ id: 'store-a', name: 'QA Limit Test 24Nov' }),
+        }),
+      };
+
+      await expect(
+        applyStackedExtended(
+          service,
+          1000,
+          new Map([['store-b', 1000]]),
+          undefined,
+          ['QASHAWN999'],
+          undefined,
+          { mode: 'apply' },
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'PROMOTION_STORE',
+          message: 'โค้ดนี้ใช้ได้เฉพาะร้าน QA Limit Test 24Nov',
+          promotionCode: 'QASHAWN999',
           details: { storeName: 'QA Limit Test 24Nov' },
         },
       });
