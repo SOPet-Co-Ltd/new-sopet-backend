@@ -475,6 +475,29 @@ input CreateEmailContainerInput {
   name: String!
 }
 
+input CreateMarketingEmailCampaignInput {
+  audience: MarketingCampaignAudience!
+  bodyHtml: String!
+  manualCustomerIds: [String!]
+  name: String!
+  previewText: String
+  segmentId: String
+  subject: String!
+  templateId: String
+}
+
+input CreateMarketingEmailSegmentInput {
+  filter: MarketingSegmentFilterInput!
+  name: String!
+}
+
+input CreateMarketingEmailTemplateInput {
+  bodyHtml: String!
+  name: String!
+  previewText: String
+  subjectTemplate: String!
+}
+
 input CreateOrderInput {
   cartItemIds: [String!]
   guestEmail: String
@@ -681,6 +704,7 @@ type CustomerProfile {
   email: String
   fullName: String
   id: String!
+  marketingEmailOptIn: Boolean!
   phone: String!
   profilePhotoUrl: String
 }
@@ -849,6 +873,158 @@ type LoginPageImagesType {
   mobileImageUrl: String
 }
 
+type MarketingAudienceMemberType {
+  email: String
+  fullName: String
+  id: String!
+  phone: String!
+}
+
+type MarketingAudiencePreviewType {
+  items: [MarketingAudienceMemberType!]!
+  total: Int!
+}
+
+enum MarketingAutomationKey {
+  ABANDONED_CART
+  WELCOME
+}
+
+enum MarketingCampaignAudience {
+  ALL_SUBSCRIBERS
+  MANUAL
+  SEGMENT
+}
+
+type MarketingCampaignStatsType {
+  bounced: Int!
+  clicked: Int!
+  delivered: Int!
+  failed: Int!
+  opened: Int!
+  sent: Int!
+  skipped: Int!
+  unsubscribed: Int!
+}
+
+enum MarketingCampaignStatus {
+  CANCELLED
+  DRAFT
+  FAILED
+  SCHEDULED
+  SENDING
+  SENT
+}
+
+enum MarketingDeliveryStatus {
+  BOUNCED
+  CLICKED
+  DELIVERED
+  FAILED
+  OPENED
+  QUEUED
+  SENT
+  SKIPPED
+}
+
+type MarketingEmailAutomationType {
+  bodyHtml: String!
+  delayMinutes: Int!
+  enabled: Boolean!
+  key: MarketingAutomationKey!
+  previewText: String
+  subject: String!
+  updatedAt: DateTime!
+}
+
+type MarketingEmailCampaignConnection {
+  items: [MarketingEmailCampaignType!]!
+  total: Int!
+}
+
+type MarketingEmailCampaignType {
+  audience: MarketingCampaignAudience!
+  bodyHtml: String!
+  completedAt: DateTime
+  createdAt: DateTime!
+  eligibleRecipientCount: Int
+  id: String!
+  manualCustomerIds: [String!]!
+  name: String!
+  previewText: String
+  scheduledAt: DateTime
+  segmentId: String
+  startedAt: DateTime
+  status: MarketingCampaignStatus!
+  subject: String!
+  updatedAt: DateTime!
+}
+
+type MarketingEmailDeliveryConnection {
+  items: [MarketingEmailDeliveryType!]!
+  total: Int!
+}
+
+type MarketingEmailDeliveryType {
+  clickedAt: DateTime
+  customerId: String!
+  email: String!
+  failReason: String
+  id: String!
+  openedAt: DateTime
+  sentAt: DateTime
+  skipReason: String
+  status: MarketingDeliveryStatus!
+}
+
+type MarketingEmailOverviewType {
+  campaignDraftCount: Int!
+  campaignFailedCount: Int!
+  campaignSendingCount: Int!
+  campaignSentCount: Int!
+  campaignTotal: Int!
+  deliveryTotals: MarketingCampaignStatsType!
+  recentCampaigns: [MarketingEmailRecentCampaignType!]!
+  segmentCount: Int!
+  templateCount: Int!
+}
+
+type MarketingEmailRecentCampaignType {
+  completedAt: DateTime
+  id: String!
+  name: String!
+  stats: MarketingCampaignStatsType!
+  status: MarketingCampaignStatus!
+}
+
+type MarketingEmailSegmentType {
+  createdAt: DateTime!
+  customerIds: [String!]
+  hasPaidOrder: Boolean
+  id: String!
+  name: String!
+  neverOrdered: Boolean
+  registeredWithinDays: Int
+  updatedAt: DateTime!
+}
+
+type MarketingEmailTemplateType {
+  bodyHtml: String!
+  createdAt: DateTime!
+  id: String!
+  name: String!
+  previewText: String
+  subjectTemplate: String!
+  updatedAt: DateTime!
+}
+
+input MarketingSegmentFilterInput {
+  customerIds: [String!]
+  hasPaidOrder: Boolean
+  neverOrdered: Boolean
+  registeredWithinDays: Int
+}
+
 type MeResult {
   customer: CustomerProfile
   user: UserProfile
@@ -898,6 +1074,10 @@ type Mutation {
   createCategory(input: CreateCategoryInput!): CategoryType!
   createCustomerAddressAsAdmin(customerId: String!, input: CreateAddressInput!): SavedAddressType!
   createEmailContainer(input: CreateEmailContainerInput!): EmailContainerType!
+  createMarketingCampaignFromTemplate(templateId: String!): MarketingEmailCampaignType!
+  createMarketingEmailCampaign(input: CreateMarketingEmailCampaignInput!): MarketingEmailCampaignType!
+  createMarketingEmailSegment(input: CreateMarketingEmailSegmentInput!): MarketingEmailSegmentType!
+  createMarketingEmailTemplate(input: CreateMarketingEmailTemplateInput!): MarketingEmailTemplateType!
   createOrder(input: CreateOrderInput!): OrderType!
   createPayment(input: CreatePaymentInput!): PaymentType!
   createPayout(input: CreatePayoutInput!): PayoutType!
@@ -922,6 +1102,9 @@ type Mutation {
   deleteBrand(input: DeleteTaxonomyInput!): DeleteTaxonomyResultType!
   deleteCategory(input: DeleteTaxonomyInput!): DeleteTaxonomyResultType!
   deleteCustomerAddressAsAdmin(customerId: String!, id: String!): Boolean!
+  deleteMarketingEmailCampaign(id: String!): Boolean!
+  deleteMarketingEmailSegment(id: String!): Boolean!
+  deleteMarketingEmailTemplate(id: String!): Boolean!
   deletePaymentMethod(id: String!): Boolean!
   deletePetType(input: DeleteTaxonomyInput!): DeleteTaxonomyResultType!
   deletePlatformAd(id: String!): Boolean!
@@ -978,6 +1161,7 @@ type Mutation {
   revokeStoreApiKey(id: String!, storeId: String!): Boolean!
   revokeStoreInvitation(invitationId: String!, storeId: String): StoreMemberInvitationType!
   sendCustomerOtp(input: SendCustomerOtpInput!): SendCustomerOtpPayload!
+  sendMarketingEmailCampaign(id: String!): MarketingEmailCampaignType!
   sendTestEmailContentTemplate(input: SendTestEmailContentTemplateInput!): Boolean!
   setAdminActive(isActive: Boolean!, userId: String!): AdminTeamMemberType!
   setCategoryImage(input: SetCategoryImageInput!): CategoryType!
@@ -997,6 +1181,7 @@ type Mutation {
   togglePromotion(id: String!, isActive: Boolean!): PromotionType!
   toggleSaleCampaign(id: String!, isActive: Boolean!): SaleCampaignType!
   triggerPayout(input: TriggerPayoutInput!): PayoutType!
+  unsubscribeMarketingEmail(token: String!): Boolean!
   updateAddress(id: String!, input: UpdateAddressInput!): SavedAddressType!
   updateBankTransferDetails(input: UpdateBankTransferDetailsInput!): BankTransferSettingsType!
   updateBrand(input: UpdateBrandInput!): BrandType!
@@ -1007,6 +1192,10 @@ type Mutation {
   updateEmailContainer(id: ID!, input: UpdateEmailContainerInput!): EmailContainerType!
   updateEmailContentTemplate(id: ID!, input: UpdateEmailContentTemplateInput!): EmailContentTemplateType!
   updateLoginPageImages(input: UpdateLoginPageImagesInput!): LoginPageImagesType!
+  updateMarketingEmailAutomation(input: UpdateMarketingEmailAutomationInput!, key: MarketingAutomationKey!): MarketingEmailAutomationType!
+  updateMarketingEmailCampaign(id: String!, input: UpdateMarketingEmailCampaignInput!): MarketingEmailCampaignType!
+  updateMarketingEmailSegment(id: String!, input: UpdateMarketingEmailSegmentInput!): MarketingEmailSegmentType!
+  updateMarketingEmailTemplate(id: String!, input: UpdateMarketingEmailTemplateInput!): MarketingEmailTemplateType!
   updateOrderShippingAddressAsAdmin(input: UpdateOrderShippingAddressAsAdminInput!): OrderType!
   updateOrderStatus(input: UpdateOrderStatusInput!): OrderType!
   updatePetType(input: UpdatePetTypeInput!): PetTypeType!
@@ -1389,6 +1578,14 @@ input PreviewEmailContentTemplateInput {
   variablesJson: String
 }
 
+input PreviewMarketingAudienceInput {
+  audience: MarketingCampaignAudience
+  campaignId: String
+  filter: MarketingSegmentFilterInput
+  manualCustomerIds: [String!]
+  segmentId: String
+}
+
 type PreviewStackedPromotionItemType {
   code: String!
   discountAmount: Float!
@@ -1610,6 +1807,16 @@ type Query {
   latestPurchaseProduct: ProductType
   latestPurchaseProducts(limit: Int = 10): [ProductType!]!
   loginPageImages: LoginPageImagesType!
+  marketingEmailAutomations: [MarketingEmailAutomationType!]!
+  marketingEmailCampaign(id: String!): MarketingEmailCampaignType!
+  marketingEmailCampaignDeliveries(campaignId: String!, limit: Int! = 20, page: Int! = 1): MarketingEmailDeliveryConnection!
+  marketingEmailCampaignStats(campaignId: String!): MarketingCampaignStatsType!
+  marketingEmailCampaigns(limit: Int! = 20, page: Int! = 1): MarketingEmailCampaignConnection!
+  marketingEmailOverview: MarketingEmailOverviewType!
+  marketingEmailSegment(id: String!): MarketingEmailSegmentType!
+  marketingEmailSegments: [MarketingEmailSegmentType!]!
+  marketingEmailTemplate(id: String!): MarketingEmailTemplateType!
+  marketingEmailTemplates: [MarketingEmailTemplateType!]!
   me: MeResult!
   myBrandProposals: [BrandType!]!
   myCategoryProposals: [CategoryType!]!
@@ -1653,6 +1860,7 @@ type Query {
   platformSponsors: [PlatformSponsorType!]!
   platformTopProducts(limit: Int): [TopProductType!]!
   platformTopStores(limit: Int): [TopStoreType!]!
+  previewMarketingEmailAudience(input: PreviewMarketingAudienceInput!, limit: Int! = 20, page: Int! = 1): MarketingAudiencePreviewType!
   product(id: String!): ProductType!
   productByPath(path: String!): ProductType!
   productBySlug(slug: String!, storeId: String!): ProductType!
@@ -2315,6 +2523,36 @@ input UpdateLoginPageImagesInput {
   mobileImageUrl: String
 }
 
+input UpdateMarketingEmailAutomationInput {
+  bodyHtml: String
+  delayMinutes: Int
+  enabled: Boolean
+  previewText: String
+  subject: String
+}
+
+input UpdateMarketingEmailCampaignInput {
+  audience: MarketingCampaignAudience
+  bodyHtml: String
+  manualCustomerIds: [String!]
+  name: String
+  previewText: String
+  segmentId: String
+  subject: String
+}
+
+input UpdateMarketingEmailSegmentInput {
+  filter: MarketingSegmentFilterInput
+  name: String
+}
+
+input UpdateMarketingEmailTemplateInput {
+  bodyHtml: String
+  name: String
+  previewText: String
+  subjectTemplate: String
+}
+
 input UpdateOrderShippingAddressAsAdminInput {
   addressLine1: String!
   addressLine2: String
@@ -2410,6 +2648,7 @@ input UpdateProfileInput {
   dateOfBirth: String
   email: String
   fullName: String
+  marketingEmailOptIn: Boolean
   profilePhotoUrl: String
 }
 

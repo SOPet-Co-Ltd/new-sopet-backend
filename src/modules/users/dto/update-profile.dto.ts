@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsEmail, Length } from 'class-validator';
+import { IsOptional, IsString, IsEmail, Length, IsBoolean } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateProfileDto {
@@ -36,4 +36,9 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   dateOfBirth?: string | null;
+
+  @ApiPropertyOptional({ description: 'Opt in to marketing emails (requires email on profile)' })
+  @IsOptional()
+  @IsBoolean()
+  marketingEmailOptIn?: boolean;
 }
