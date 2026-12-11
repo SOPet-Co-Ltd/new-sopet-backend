@@ -291,7 +291,10 @@ describe('PromotionsService', () => {
     });
 
     await expect(service.validateCode('WELCOME10', 100)).rejects.toMatchObject({
-      response: { code: 'PROMOTION_MIN_PURCHASE' },
+      response: {
+        code: 'PROMOTION_MIN_PURCHASE',
+        details: { minPurchaseAmount: 500, shortfall: 400 },
+      },
     });
   });
 
@@ -560,7 +563,7 @@ describe('PromotionsService', () => {
       await expect(service.validateCode('STORE10', 1000, 'store-b')).rejects.toMatchObject({
         response: {
           code: 'PROMOTION_STORE',
-          message: 'โค้ดนี้ใช้ได้เฉพาะร้าน QA Limit Test 24Nov',
+          message: 'ไม่สามารถใช้โค้ดส่วนลดนี้ได้ โค้ดนี้ใช้ได้เฉพาะร้าน QA Limit Test 24Nov',
           details: { storeName: 'QA Limit Test 24Nov' },
         },
       });

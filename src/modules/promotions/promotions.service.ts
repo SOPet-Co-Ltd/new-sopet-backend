@@ -350,7 +350,9 @@ export class PromotionsService {
 
     return new BadRequestException({
       code: 'PROMOTION_STORE',
-      message: storeName ? `โค้ดนี้ใช้ได้เฉพาะร้าน ${storeName}` : 'โค้ดนี้ใช้กับร้านนี้ไม่ได้',
+      message: storeName
+        ? `ไม่สามารถใช้โค้ดส่วนลดนี้ได้ โค้ดนี้ใช้ได้เฉพาะร้าน ${storeName}`
+        : 'ไม่สามารถใช้โค้ดส่วนลดนี้กับร้านนี้ได้',
       details: storeName ? { storeName } : undefined,
     });
   }
@@ -422,9 +424,11 @@ export class PromotionsService {
     if (Number.isFinite(minPurchase) && minPurchase > 0) {
       const merchandise = Number(subtotal);
       if (!Number.isFinite(merchandise) || merchandise < minPurchase) {
+        const shortfall = minPurchase - (Number.isFinite(merchandise) ? merchandise : 0);
         throw new BadRequestException({
           code: 'PROMOTION_MIN_PURCHASE',
-          message: `Minimum purchase ฿${minPurchase}`,
+          message: 'ไม่สามารถใช้โค้ดส่วนลดนี้ได้ เนื่องจากยอดสินค้ายังไม่ถึงขั้นต่ำ',
+          details: { minPurchaseAmount: minPurchase, shortfall },
         });
       }
     }
