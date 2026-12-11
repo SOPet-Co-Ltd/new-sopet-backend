@@ -5,6 +5,32 @@ import { Repository } from 'typeorm';
 import { Customer } from '../../database/entities/customer.entity';
 import { verifyMarketingUnsubscribeToken } from './marketing-unsubscribe.util';
 
+export type MarketingInterestState = {
+  email?: string | null;
+  marketingEmailOptIn?: boolean;
+  marketingEmailOptInAt?: Date | null;
+  marketingEmailUnsubscribedAt?: Date | null;
+};
+
+/**
+ * Customers with an email are interested until they opt out.
+ * A prior opt-in timestamp or unsubscribe timestamp means they already chose.
+ */
+export function applyDefaultMarketingInterest(customer: MarketingInterestState): boolean {
+  if (!customer.email?.trim()) {
+    return false;
+  }
+  if (customer.marketingEmailOptIn) {
+    return false;
+  }
+  if (customer.marketingEmailUnsubscribedAt || customer.marketingEmailOptInAt) {
+    return false;
+  }
+  customer.marketingEmailOptIn = true;
+  customer.marketingEmailOptInAt = new Date();
+  return true;
+}
+
 @Injectable()
 export class MarketingEmailConsentService {
   private readonly unsubscribeSecret: string;
@@ -35,6 +61,7 @@ export class MarketingEmailConsentService {
     }
 
     customer.marketingEmailOptIn = false;
+    customer.marketingEmailUnsubscribedAt = new Date();
     return this.customerRepository.save(customer);
   }
 

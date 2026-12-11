@@ -31,7 +31,10 @@ import { UpdateProfileDto, CreateAddressDto, UpdateAddressDto } from './dto';
 import { JwtPayload } from '../../common/interfaces';
 import { isPendingDeletion, isDeletionRetentionExpired } from '../customers/customer-deletion.util';
 import { StorageService } from '../storage/storage.service';
-import { MarketingEmailConsentService } from '../marketing-email/marketing-email-consent.service';
+import {
+  applyDefaultMarketingInterest,
+  MarketingEmailConsentService,
+} from '../marketing-email/marketing-email-consent.service';
 
 const BEAM_PSP = 'beam';
 
@@ -138,6 +141,7 @@ export class UsersService {
       );
     }
 
+    applyDefaultMarketingInterest(customer);
     return this.customerRepository.save(customer);
   }
 

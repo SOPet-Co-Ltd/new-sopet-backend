@@ -134,6 +134,19 @@ describe('ImportDataService', () => {
       expect(result.id).toBe('cust-1');
     });
 
+    it('opts in a new imported customer who has an email', async () => {
+      customerRepo.findOne.mockResolvedValue(null);
+
+      const result = await service.createImportedCustomer('store-1', 'user-1', {
+        phone: '+66812345678',
+        fullName: 'สมชาย',
+        email: 'somchai@example.com',
+      });
+
+      expect(result.marketingEmailOptIn).toBe(true);
+      expect(result.marketingEmailOptInAt).toBeInstanceOf(Date);
+    });
+
     it('upserts existing customer and sets importStoreId', async () => {
       customerRepo.findOne.mockResolvedValue({
         id: 'cust-existing',

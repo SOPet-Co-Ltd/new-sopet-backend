@@ -59,6 +59,7 @@ export class Customer {
   @Column({ name: 'last_login_at', type: 'timestamp', nullable: true })
   lastLoginAt!: Date | null;
 
+  /** True once the customer has an email, until they opt out. */
   @Column({ name: 'marketing_email_opt_in', type: 'boolean', default: false })
   marketingEmailOptIn!: boolean;
 
