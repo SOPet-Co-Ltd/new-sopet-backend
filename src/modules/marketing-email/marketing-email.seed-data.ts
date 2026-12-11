@@ -1,13 +1,13 @@
 import { MarketingAutomationKey } from '../../database/entities/enums/marketing-email.enums';
 
 const PROMO_BODY = `<p>สวัสดี {{customerName}},</p>
-<p>โปรโมชันพิเศษจาก Sopet — ช้อปสินค้าสำหรับสัตว์เลี้ยงได้ที่ <a href="https://sopet.co.th">sopet.co.th</a></p>`;
+<p>โปรโมชันพิเศษจาก Sopet — ช้อปสินค้าสำหรับสัตว์เลี้ยงได้ที่ <a href="https://sopet.org">sopet.org</a></p>`;
 
 const WELCOME_BODY = `<p>สวัสดี {{customerName}},</p>
 <p>ขอบคุณที่สมัครรับข่าวสารและโปรโมชันทางอีเมลจาก Sopet</p>`;
 
 const ABANDONED_BODY = `<p>สวัสดี {{customerName}},</p>
-<p>คุณยังมีสินค้าในตะกร้า — กลับมาชำระเงินได้ที่ <a href="https://sopet.co.th/cart">ตะกร้าสินค้า</a></p>`;
+<p>คุณยังมีสินค้าในตะกร้า — กลับมาชำระเงินได้ที่ <a href="https://sopet.org/cart">ตะกร้าสินค้า</a></p>`;
 
 export const MARKETING_TEMPLATE_SEEDS = [
   {
