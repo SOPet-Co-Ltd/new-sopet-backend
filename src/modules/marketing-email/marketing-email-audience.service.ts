@@ -1,12 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { In, IsNull, Repository, SelectQueryBuilder } from 'typeorm';
 import { Customer } from '../../database/entities/customer.entity';
 import { MarketingEmailCampaign } from '../../database/entities/marketing-email-campaign.entity';
 import { MarketingEmailSegment } from '../../database/entities/marketing-email-segment.entity';
+import { DataSource } from '../../database/entities/enums/data-source.enums';
 import { MarketingCampaignAudience } from '../../database/entities/enums/marketing-email.enums';
 import { MarketingSegmentFilterJson } from './marketing-segment-filter.types';
 import { OrderStatus } from '../../database/entities/enums/order.enums';
+import {
+  guestPhoneMatchesCustomerSql,
+  normalizedGuestPhoneSql,
+} from '../../common/sql/buyer-identity.sql';
+import { guestPhoneLookupValues } from '../../common/utils/phone.util';
+import { applyDefaultMarketingInterest } from './marketing-email-consent.service';
 
 const PAID_PATH_STATUSES = [
   OrderStatus.PAID,
@@ -26,6 +33,34 @@ export function isEmptyMarketingAudience(filter: MarketingSegmentFilterJson): bo
 
 export function normalizeMarketingEmailKey(email: string): string {
   return email.trim().toLowerCase();
+}
+
+const GUEST_RECIPIENT_PREFIX = 'guest:';
+
+export function marketingGuestRecipientId(phone: string): string {
+  return `${GUEST_RECIPIENT_PREFIX}${phone}`;
+}
+
+export function isMarketingGuestRecipientId(id: string): boolean {
+  return id.startsWith(GUEST_RECIPIENT_PREFIX);
+}
+
+function guestPhonesFromCustomerIds(customerIds: string[] | undefined): string[] | null {
+  if (!customerIds) {
+    return null;
+  }
+  return customerIds
+    .filter((id) => isMarketingGuestRecipientId(id))
+    .map((id) => id.slice(GUEST_RECIPIENT_PREFIX.length))
+    .filter((phone) => phone.length > 0);
+}
+
+function isUsableMarketingEmail(email: string | null | undefined): email is string {
+  const trimmed = email?.trim();
+  if (!trimmed || trimmed.length > 254 || /[<>]/.test(trimmed)) {
+    return false;
+  }
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
 }
 
 /** One inbox per campaign: keep the newest eligible account per normalized email. */
@@ -124,12 +159,86 @@ export class MarketingEmailAudienceService {
     return qb;
   }
 
-  private async countDistinctRecipientEmails(qb: SelectQueryBuilder<Customer>): Promise<number> {
-    const row = await qb
-      .clone()
-      .select('COUNT(DISTINCT LOWER(BTRIM(customer.email)))', 'cnt')
-      .getRawOne<{ cnt: string }>();
-    return Number(row?.cnt ?? 0);
+  private async loadGuestRecipients(filter: MarketingSegmentFilterJson): Promise<Customer[]> {
+    const guestPhones = guestPhonesFromCustomerIds(filter.customerIds);
+    if (guestPhones && guestPhones.length === 0) {
+      return [];
+    }
+
+    const params: unknown[] = [];
+    const conditions = [
+      'g.phone_key IS NOT NULL',
+      `NOT EXISTS (
+        SELECT 1 FROM customers c
+        WHERE ${guestPhoneMatchesCustomerSql('g.phone_key')}
+      )`,
+      "NULLIF(BTRIM(COALESCE(g.email, '')), '') IS NOT NULL",
+    ];
+
+    if (filter.registeredWithinDays != null && filter.registeredWithinDays > 0) {
+      params.push(filter.registeredWithinDays);
+      conditions.push(`g.first_seen >= NOW() - ($${params.length}::int * INTERVAL '1 day')`);
+    }
+    if (filter.hasPaidOrder === true) {
+      conditions.push('g.has_paid_order = true');
+    }
+    if (filter.neverOrdered === true) {
+      conditions.push('g.has_paid_order = false');
+    }
+    if (guestPhones) {
+      params.push(guestPhones);
+      conditions.push(`g.phone_key = ANY($${params.length}::text[])`);
+    }
+
+    const paidList = PAID_PATH_STATUSES.map((status) => `'${status}'`).join(', ');
+    const phoneExpr = normalizedGuestPhoneSql('o.guest_phone');
+    const rows: Array<{
+      phone: string;
+      email: string;
+      fullName: string | null;
+      createdAt: Date | string;
+    }> = await this.customerRepository.query(
+      `
+      SELECT
+        g.phone_key AS phone,
+        g.email,
+        g.full_name AS "fullName",
+        g.first_seen AS "createdAt"
+      FROM (
+        SELECT
+          ${phoneExpr} AS phone_key,
+          (ARRAY_AGG(NULLIF(BTRIM(o.guest_email), '') ORDER BY o.created_at DESC)
+            FILTER (WHERE NULLIF(BTRIM(o.guest_email), '') IS NOT NULL))[1] AS email,
+          (ARRAY_AGG(NULLIF(BTRIM(o.guest_name), '') ORDER BY o.created_at DESC)
+            FILTER (WHERE NULLIF(BTRIM(o.guest_name), '') IS NOT NULL))[1] AS full_name,
+          MIN(o.created_at) AS first_seen,
+          BOOL_OR(o.status IN (${paidList})) AS has_paid_order
+        FROM orders o
+        WHERE o.customer_id IS NULL
+        GROUP BY 1
+      ) g
+      WHERE ${conditions.join(' AND ')}
+      `,
+      params,
+    );
+
+    return rows.flatMap((row) => {
+      if (!isUsableMarketingEmail(row.email)) {
+        return [];
+      }
+      return [
+        {
+          id: marketingGuestRecipientId(row.phone),
+          phone: row.phone,
+          email: row.email.trim(),
+          fullName: row.fullName?.trim() || null,
+          createdAt: new Date(row.createdAt),
+          marketingEmailOptIn: true,
+          isActive: true,
+          deletedAt: null,
+        } as Customer,
+      ];
+    });
   }
 
   private async listDistinctRecipients(
@@ -138,14 +247,37 @@ export class MarketingEmailAudienceService {
     limit: number,
   ): Promise<{ items: Customer[]; total: number }> {
     const qb = this.applySegmentFilter(this.baseEligibleQuery(), filter);
-    const total = await this.countDistinctRecipientEmails(qb);
-    if (total === 0) {
-      return { items: [], total: 0 };
-    }
-    const all = await qb.clone().orderBy('customer.created_at', 'DESC').getMany();
-    const deduped = pickOneCustomerPerEmail(all);
+    const accounts = await qb.clone().orderBy('customer.created_at', 'DESC').getMany();
+    const guests = await this.loadGuestRecipients(filter);
+    const deduped = pickOneCustomerPerEmail([...accounts, ...guests]);
     const items = deduped.slice((page - 1) * limit, page * limit);
-    return { items, total };
+    return { items, total: deduped.length };
+  }
+
+  private async persistGuestRecipient(guest: Customer): Promise<Customer> {
+    const phone = guest.phone;
+    const existing = await this.customerRepository.findOne({
+      where: { phone: In(guestPhoneLookupValues(phone)), deletedAt: IsNull() },
+    });
+    if (existing) {
+      if (!existing.email?.trim() && isUsableMarketingEmail(guest.email)) {
+        existing.email = guest.email.trim();
+      }
+      applyDefaultMarketingInterest(existing);
+      return this.customerRepository.save(existing);
+    }
+
+    const created = this.customerRepository.create({
+      phone,
+      fullName: guest.fullName,
+      email: guest.email,
+      isVerified: false,
+      isActive: true,
+      marketingEmailOptIn: true,
+      marketingEmailOptInAt: new Date(),
+      source: DataSource.PLATFORM,
+    });
+    return this.customerRepository.save(created);
   }
 
   async resolveFilterForCampaign(
@@ -166,8 +298,8 @@ export class MarketingEmailAudienceService {
     if (isEmptyMarketingAudience(filter)) {
       return 0;
     }
-    const qb = this.applySegmentFilter(this.baseEligibleQuery(), filter);
-    return this.countDistinctRecipientEmails(qb);
+    const { total } = await this.listDistinctRecipients(filter, 1, 1);
+    return total;
   }
 
   async listAudience(
@@ -187,10 +319,16 @@ export class MarketingEmailAudienceService {
     if (isEmptyMarketingAudience(filter)) {
       return [];
     }
-    const qb = this.applySegmentFilter(this.baseEligibleQuery(), filter);
-    const all = await qb.orderBy('customer.created_at', 'DESC').getMany();
-    const deduped = pickOneCustomerPerEmail(all);
-    return deduped.sort((left, right) => left.id.localeCompare(right.id));
+    const { items } = await this.listDistinctRecipients(filter, 1, Number.MAX_SAFE_INTEGER);
+    const persisted: Customer[] = [];
+    for (const recipient of items) {
+      if (isMarketingGuestRecipientId(recipient.id)) {
+        persisted.push(await this.persistGuestRecipient(recipient));
+      } else {
+        persisted.push(recipient);
+      }
+    }
+    return persisted.sort((left, right) => left.id.localeCompare(right.id));
   }
 
   async previewSegment(

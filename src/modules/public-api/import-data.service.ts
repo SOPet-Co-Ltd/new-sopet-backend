@@ -18,6 +18,7 @@ import { OrderStatus, PaymentMethod } from '../../database/entities/enums/order.
 import { PaginatedResponse } from '../../common/interfaces';
 import { guestPhoneLookupValues, normalizeThaiPhoneToLocal } from '../../common/utils/phone.util';
 import { StoresService } from '../stores/stores.service';
+import { applyDefaultMarketingInterest } from '../marketing-email/marketing-email-consent.service';
 import {
   CreateImportedAddressDto,
   CreateImportedCustomerDto,
@@ -155,6 +156,7 @@ export class ImportDataService {
       if (customer.source !== DataSource.PLATFORM) {
         customer.source = DataSource.VENDOR_IMPORT;
       }
+      applyDefaultMarketingInterest(customer);
       return this.customerRepository.save(customer);
     }
 
@@ -168,6 +170,7 @@ export class ImportDataService {
       isVerified: false,
       isActive: true,
     });
+    applyDefaultMarketingInterest(customer);
     return this.customerRepository.save(customer);
   }
 
