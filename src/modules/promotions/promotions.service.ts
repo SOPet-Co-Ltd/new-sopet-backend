@@ -350,9 +350,7 @@ export class PromotionsService {
 
     return new BadRequestException({
       code: 'PROMOTION_STORE',
-      message: storeName
-        ? `ไม่สามารถใช้โค้ดส่วนลดนี้ได้ โค้ดนี้ใช้ได้เฉพาะร้าน ${storeName}`
-        : 'ไม่สามารถใช้โค้ดส่วนลดนี้กับร้านนี้ได้',
+      message: storeName ? `โค้ดนี้ใช้ได้เฉพาะร้าน ${storeName}` : 'โค้ดนี้ใช้กับร้านนี้ไม่ได้',
       details: storeName ? { storeName } : undefined,
     });
   }
@@ -897,9 +895,10 @@ export class PromotionsService {
       }
       if (expectedScope === PromotionScope.STORE) {
         if (!promotion.storeId || !storeSubtotals.has(promotion.storeId)) {
+          const mismatch = await this.promotionStoreMismatch(promotion);
+          const response = mismatch.getResponse();
           throw new BadRequestException({
-            code: 'PROMOTION_STORE',
-            message: 'Promotion not valid for this store',
+            ...(typeof response === 'object' && response !== null ? response : {}),
             promotionCode: code,
           });
         }
