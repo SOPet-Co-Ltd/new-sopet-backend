@@ -2,6 +2,7 @@ import { Repository } from 'typeorm';
 import {
   isEmptyMarketingAudience,
   MarketingEmailAudienceService,
+  marketingGuestRecipientId,
   pickOneCustomerPerEmail,
 } from './marketing-email-audience.service';
 import { Customer } from '../../database/entities/customer.entity';
@@ -85,5 +86,94 @@ describe('MarketingEmailAudienceService', () => {
       total: 0,
     });
     expect(createQueryBuilder).not.toHaveBeenCalled();
+  });
+
+  it('includes a guest checkout that has an email and no account', async () => {
+    const account = {
+      id: 'member-1',
+      email: 'member@example.com',
+      fullName: 'Member',
+      phone: '0811111111',
+      createdAt: new Date('2024-01-01'),
+    } as Customer;
+    const qb = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      clone: jest.fn(),
+      orderBy: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([account]),
+    };
+    qb.clone.mockReturnValue(qb);
+    const customerRepo = {
+      createQueryBuilder: jest.fn().mockReturnValue(qb),
+      query: jest.fn().mockResolvedValue([
+        {
+          phone: '0812345678',
+          email: 'guest@example.com',
+          fullName: 'Guest Buyer',
+          createdAt: '2025-06-01T00:00:00.000Z',
+        },
+      ]),
+    } as unknown as Repository<Customer>;
+    const service = new MarketingEmailAudienceService(
+      customerRepo,
+      {} as Repository<MarketingEmailSegment>,
+    );
+
+    const preview = await service.previewSegment({}, 1, 10);
+
+    expect(preview.total).toBe(2);
+    expect(preview.items.map((item) => item.email)).toEqual([
+      'guest@example.com',
+      'member@example.com',
+    ]);
+    expect(preview.items[0].id).toBe(marketingGuestRecipientId('0812345678'));
+  });
+
+  it('creates an opted-in account for a guest recipient when sending', async () => {
+    const qb = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      clone: jest.fn(),
+      orderBy: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([]),
+    };
+    qb.clone.mockReturnValue(qb);
+    const customerRepo = {
+      createQueryBuilder: jest.fn().mockReturnValue(qb),
+      query: jest.fn().mockResolvedValue([
+        {
+          phone: '0812345678',
+          email: 'guest@example.com',
+          fullName: 'Guest Buyer',
+          createdAt: '2025-06-01T00:00:00.000Z',
+        },
+      ]),
+      findOne: jest.fn().mockResolvedValue(null),
+      create: jest.fn((value: Partial<Customer>) => value),
+      save: jest.fn((value: Partial<Customer>) =>
+        Promise.resolve({ ...value, id: 'created-guest' }),
+      ),
+    } as unknown as Repository<Customer>;
+    const service = new MarketingEmailAudienceService(
+      customerRepo,
+      {} as Repository<MarketingEmailSegment>,
+    );
+
+    const recipients = await service.listAllAudienceCustomerIds({
+      audience: MarketingCampaignAudience.ALL_SUBSCRIBERS,
+      segmentId: null,
+      manualCustomerIds: [],
+    } as never);
+
+    expect(recipients).toEqual([
+      expect.objectContaining({
+        id: 'created-guest',
+        phone: '0812345678',
+        email: 'guest@example.com',
+        marketingEmailOptIn: true,
+        isVerified: false,
+      }),
+    ]);
   });
 });

@@ -18,6 +18,7 @@ import { PaginatedResponse } from '../../common/interfaces';
 import { UpdateCustomerAsAdminInput } from './customers.inputs';
 import { OrdersService } from '../orders/orders.service';
 import { CustomerRepository } from '../../database/repositories/customer.repository';
+import { applyDefaultMarketingInterest } from '../marketing-email/marketing-email-consent.service';
 import { guestPhoneLookupValues, normalizeThaiPhoneToLocal } from '../../common/utils/phone.util';
 import {
   guestPhoneMatchesCustomerSql,
@@ -632,6 +633,7 @@ export class CustomersService {
       customer.dateOfBirth = input.dateOfBirth?.trim() || null;
     }
 
+    applyDefaultMarketingInterest(customer);
     const saved = await this.customerRepository.save(customer);
 
     if (phoneChanged) {

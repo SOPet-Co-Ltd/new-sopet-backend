@@ -126,6 +126,44 @@ describe('UsersService', () => {
     expect(customerRepo.save).not.toHaveBeenCalled();
   });
 
+  it('opts in when an email is saved and the customer has not chosen yet', async () => {
+    const customer = {
+      id: 'cust-1',
+      fullName: 'Ada Lovelace',
+      email: null,
+      marketingEmailOptIn: false,
+      marketingEmailOptInAt: null,
+      marketingEmailUnsubscribedAt: null,
+    } as Customer;
+    customerRepo.findOne.mockResolvedValue(customer);
+    customerRepo.save.mockImplementation(async (row: Customer) => row);
+
+    await service.updateProfile('cust-1', { email: 'ada@example.com' });
+
+    expect(customer.email).toBe('ada@example.com');
+    expect(customer.marketingEmailOptIn).toBe(true);
+    expect(customer.marketingEmailOptInAt).toBeInstanceOf(Date);
+    expect(applyProfileOptInChange).not.toHaveBeenCalled();
+  });
+
+  it('does not opt a customer back in after they unsubscribe', async () => {
+    const customer = {
+      id: 'cust-1',
+      fullName: 'Ada Lovelace',
+      email: 'ada@example.com',
+      marketingEmailOptIn: false,
+      marketingEmailOptInAt: new Date('2026-01-01'),
+      marketingEmailUnsubscribedAt: new Date('2026-02-01'),
+    } as Customer;
+    customerRepo.findOne.mockResolvedValue(customer);
+    customerRepo.save.mockImplementation(async (row: Customer) => row);
+
+    await service.updateProfile('cust-1', { fullName: 'Ada' });
+
+    expect(customer.marketingEmailOptIn).toBe(false);
+    expect(applyProfileOptInChange).not.toHaveBeenCalled();
+  });
+
   it('requests account deletion', async () => {
     const customer = {
       id: 'cust-1',
