@@ -60,13 +60,16 @@ export const vendorOnlyTools: SopetToolDefinition[] = [
   }),
   gqlTool({
     name: 'vendor_get_payout_summary',
-    description: 'Get payout summary for the vendor session store.',
+    description:
+      'Payout balance and commission summary for the session store. Use for available balance or can-request-payout questions.',
     role: 'vendor',
     inputSchema: {},
     query: `
       query {
         storePayoutSummary {
-          storeId availableBalance pendingPayoutAmount totalPaidOut canRequestPayout
+          storeId grossRevenue totalPaidOut availableBalance pendingPayoutAmount
+          minimumPayoutAmount canRequestPayout productSold shippingFees
+          commissionAmount commissionRate
         }
       }
     `,
@@ -85,7 +88,7 @@ export const vendorOnlyTools: SopetToolDefinition[] = [
     query: `
       query VendorCustomers($storeId: String, $page: Int, $limit: Int, $search: String) {
         vendorCustomers(storeId: $storeId, page: $page, limit: $limit, search: $search) {
-          items { id email fullName }
+          items { id email fullName phone isGuest isVerified createdAt }
           pagination { page limit total totalPages }
         }
       }
@@ -119,7 +122,9 @@ export const vendorOnlyTools: SopetToolDefinition[] = [
     },
     query: `
       query VendorCustomer($id: String!, $storeId: String) {
-        vendorCustomer(id: $id, storeId: $storeId) { id email fullName }
+        vendorCustomer(id: $id, storeId: $storeId) {
+          id email fullName phone isGuest isVerified createdAt
+        }
       }
     `,
     variables: (args, ctx) => {
@@ -147,8 +152,15 @@ export const vendorOnlyTools: SopetToolDefinition[] = [
     query: `
       query VendorCustomerDetail($id: String!, $storeId: String) {
         vendorCustomerDetail(id: $id, storeId: $storeId) {
-          id email fullName
-          insights { orderCount totalSpent lastOrderAt }
+          id email fullName phone isGuest isVerified createdAt
+          insights {
+            orderCount totalSpent lastOrderAt averageOrderValue
+            recentOrders {
+              id orderNumber status total createdAt
+              items { productName quantity unitPrice subtotal }
+            }
+            favoriteProducts { productName createdAt }
+          }
         }
       }
     `,

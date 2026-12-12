@@ -15,26 +15,26 @@ export const VENDOR_MCP_DOMAINS = [
 
 export type VendorMcpDomain = (typeof VENDOR_MCP_DOMAINS)[number];
 
+/** Money-moving payout requests and API key secret issuance stay off the vendor MCP. */
 export const EXCLUDED_VENDOR_MCP_TOOL_NAMES = [
   'vendor_request_payout',
   'vendor_cancel_payout_request',
   'vendor_request_manual_payout',
-  'vendor_get_payout_summary',
-  'vendor_list_my_stores',
-  'store_list_members',
-  'store_list_api_keys',
   'store_create_api_key',
   'store_revoke_api_key',
 ] as const;
 
 const DOMAIN_DESCRIPTIONS: Record<VendorMcpDomain, string> = {
-  orders: 'List, view, acknowledge, ship, cancel, and mark vendor orders paid.',
-  customers: 'List and view customers who ordered from the store (read-only).',
+  orders:
+    'List and look up orders by number or id (full customer, ship-to, items, audit). Acknowledge, ship, cancel, mark COD paid.',
+  customers:
+    'List and view customers who ordered from the store, plus monthly customer cohort summary (read-only).',
   promotions: 'List, view, create, update, and delete store promotions.',
   products: 'Manage store products: CRUD, publish, variants, and images.',
   campaigns: 'List, view, create, update, and delete sale campaigns.',
-  reviews: 'List product reviews and create or update store replies.',
-  store: 'Store profile settings and shipping options.',
+  reviews: 'List product reviews, ratings summary, and create or update store replies.',
+  store:
+    'Store profile, shipping, dashboard analytics, payouts (read), team, notifications, and API key prefixes.',
 };
 
 const DOMAIN_TOOL_NAMES: Record<VendorMcpDomain, readonly string[]> = {
@@ -46,7 +46,12 @@ const DOMAIN_TOOL_NAMES: Record<VendorMcpDomain, readonly string[]> = {
     'store_cancel_order',
     'store_mark_order_paid',
   ],
-  customers: ['vendor_list_customers', 'vendor_get_customer', 'vendor_get_customer_detail'],
+  customers: [
+    'vendor_list_customers',
+    'vendor_get_customer',
+    'vendor_get_customer_detail',
+    'store_get_customer_summary',
+  ],
   promotions: [
     'store_list_promotions',
     'store_get_promotion',
@@ -73,7 +78,12 @@ const DOMAIN_TOOL_NAMES: Record<VendorMcpDomain, readonly string[]> = {
     'store_update_sale_campaign',
     'store_delete_sale_campaign',
   ],
-  reviews: ['store_list_reviews', 'store_create_review_reply', 'store_update_review_reply'],
+  reviews: [
+    'store_list_reviews',
+    'store_get_review_summary',
+    'store_create_review_reply',
+    'store_update_review_reply',
+  ],
   store: [
     'store_get_settings',
     'store_update_settings',
@@ -81,6 +91,16 @@ const DOMAIN_TOOL_NAMES: Record<VendorMcpDomain, readonly string[]> = {
     'store_create_shipping_option',
     'store_update_shipping_option',
     'store_delete_shipping_option',
+    'store_get_analytics',
+    'vendor_get_payout_summary',
+    'vendor_list_payouts',
+    'store_list_members',
+    'store_list_invitations',
+    'store_list_notifications',
+    'store_get_unread_notifications_count',
+    'store_list_store_requests',
+    'store_list_api_keys',
+    'vendor_list_my_stores',
   ],
 };
 
@@ -118,6 +138,9 @@ export function allVendorMcpToolNames(): Set<string> {
       names.add(name);
     }
   }
+  for (const excluded of EXCLUDED_VENDOR_MCP_TOOL_NAMES) {
+    names.delete(excluded);
+  }
   return names;
 }
 
@@ -126,6 +149,9 @@ function registerVendorMcpTools(server: McpServer, ctx: ToolContext, allowed: Se
 
   for (const tool of allTools()) {
     if (!allowed.has(tool.name)) {
+      continue;
+    }
+    if ((EXCLUDED_VENDOR_MCP_TOOL_NAMES as readonly string[]).includes(tool.name)) {
       continue;
     }
     if (tool.role === 'admin') {
