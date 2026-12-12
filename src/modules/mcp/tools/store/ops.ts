@@ -1,17 +1,47 @@
 import { z } from 'zod';
 import { gqlTool, storeIdField } from '../helpers';
 import type { SopetToolDefinition } from '../types';
+import { storeGetOrderTool } from './store-order-lookup';
+
+const PROMOTION_FIELDS = `
+  id storeId code name description type scope discountValue
+  minPurchaseAmount maxDiscountAmount usageLimit usagePerCustomer usageCount
+  isActive autoApply priority conditions startsAt expiresAt createdAt
+`;
+
+const SALE_CAMPAIGN_SUMMARY_FIELDS = `
+  id name description isActive startsAt expiresAt priority storeId
+`;
+
+const SALE_CAMPAIGN_DETAIL_FIELDS = `
+  ${SALE_CAMPAIGN_SUMMARY_FIELDS}
+  items {
+    id productId productName variantId variantSku discountPercent compareAtPrice
+  }
+`;
+
+const STORE_SHIPPING_OPTION_FIELDS = `
+  id storeId name description price sortOrder isActive providerId
+`;
+
+const MY_STORE_FIELDS = `
+  id name slug description logoUrl bannerUrl status
+  contactPhone contactEmail address
+  bankAccountName bankAccountNumber bankName bankCode
+  bankAccountVerificationStatus bankAccountRejectionReason
+`;
 
 export const storeOpsTools: SopetToolDefinition[] = [
   gqlTool({
     name: 'store_get_settings',
-    description: 'Get store profile/settings for a store.',
+    description:
+      'Get store profile, branding, contacts, address, and bank verification status for payout setup.',
     role: 'store',
     inputSchema: { storeId: storeIdField.optional() },
     query: `
       query MyStore($storeId: String) {
         myStore(storeId: $storeId) {
-          id name slug description status contactPhone contactEmail address
+          ${MY_STORE_FIELDS}
         }
       }
     `,
@@ -45,7 +75,8 @@ export const storeOpsTools: SopetToolDefinition[] = [
   }),
   gqlTool({
     name: 'store_list_orders',
-    description: 'List orders for a store.',
+    description:
+      'List order summaries for a store. For product names and full shipping address, use store_get_order with orderNumber or id.',
     role: 'store',
     inputSchema: {
       storeId: storeIdField,
@@ -53,12 +84,52 @@ export const storeOpsTools: SopetToolDefinition[] = [
       limit: z.number().int().min(1).max(100).optional(),
       status: z.string().optional(),
       search: z.string().optional(),
+      paymentMethod: z.string().optional(),
+      queue: z.enum(['ALL', 'ACTION']).optional(),
     },
     query: `
-      query VendorOrders($storeId: String!, $page: Int, $limit: Int, $status: String, $search: String) {
-        vendorOrders(storeId: $storeId, page: $page, limit: $limit, status: $status, search: $search) {
-          items { id orderNumber status paymentMethod total createdAt }
+      query VendorOrders(
+        $storeId: String!
+        $page: Int
+        $limit: Int
+        $queue: VendorOrderQueueFilter
+        $status: String
+        $paymentMethod: String
+        $search: String
+      ) {
+        vendorOrders(
+          storeId: $storeId
+          page: $page
+          limit: $limit
+          queue: $queue
+          status: $status
+          paymentMethod: $paymentMethod
+          search: $search
+        ) {
+          items {
+            id
+            orderNumber
+            status
+            createdAt
+            subtotal
+            shippingFee
+            discountAmount
+            total
+            paymentMethod
+            guestPhone
+            guestName
+            guestEmail
+            items {
+              id
+              storeId
+              fulfillmentStatus
+              trackingNumber
+              fulfillmentProvider
+              trackingUrl
+            }
+          }
           pagination { page limit total totalPages }
+          actionableCount
         }
       }
     `,
@@ -68,26 +139,12 @@ export const storeOpsTools: SopetToolDefinition[] = [
       limit: args.limit ?? 20,
       status: args.status,
       search: args.search,
+      paymentMethod: args.paymentMethod,
+      queue: args.queue ?? 'ALL',
     }),
     pick: 'vendorOrders',
   }),
-  gqlTool({
-    name: 'store_get_order',
-    description: 'Get one store order.',
-    role: 'store',
-    inputSchema: {
-      storeId: storeIdField,
-      id: z.string().uuid().describe('Order id'),
-    },
-    query: `
-      query VendorOrder($storeId: String!, $id: String!) {
-        vendorOrder(storeId: $storeId, id: $id) {
-          id orderNumber status paymentMethod total createdAt
-        }
-      }
-    `,
-    pick: 'vendorOrder',
-  }),
+  storeGetOrderTool,
   gqlTool({
     name: 'store_acknowledge_order',
     description: 'Acknowledge a vendor order (accept for fulfillment).',
@@ -172,7 +229,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
     query: `
       query StorePromotions($storeId: String!, $page: Int, $limit: Int) {
         storePromotions(storeId: $storeId, page: $page, limit: $limit) {
-          items { id name type isActive startsAt endsAt }
+          items { ${PROMOTION_FIELDS} }
           pagination { page limit total totalPages }
         }
       }
@@ -186,7 +243,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
   }),
   gqlTool({
     name: 'store_get_promotion',
-    description: 'Get one store promotion by id.',
+    description: 'Get one store promotion by id with full discount rules, limits, and usage.',
     role: 'store',
     inputSchema: {
       storeId: storeIdField.optional(),
@@ -194,7 +251,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
     },
     query: `
       query Promotion($id: String!) {
-        promotion(id: $id) { id name type isActive code storeId startsAt expiresAt }
+        promotion(id: $id) { ${PROMOTION_FIELDS} }
       }
     `,
     variables: (args) => ({ id: args.id }),
@@ -289,7 +346,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
     query: `
       query StoreSaleCampaigns($storeId: String!) {
         storeSaleCampaigns(storeId: $storeId) {
-          id name isActive startsAt expiresAt
+          ${SALE_CAMPAIGN_SUMMARY_FIELDS}
         }
       }
     `,
@@ -305,7 +362,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
     },
     query: `
       query SaleCampaign($id: String!) {
-        saleCampaign(id: $id) { id name isActive startsAt expiresAt storeId }
+        saleCampaign(id: $id) { ${SALE_CAMPAIGN_DETAIL_FIELDS} }
       }
     `,
     variables: (args) => ({ id: args.id }),
@@ -401,7 +458,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
     query: `
       query MyStoreShippingOptions($storeId: String) {
         myStoreShippingOptions(storeId: $storeId) {
-          id name price isActive
+          ${STORE_SHIPPING_OPTION_FIELDS}
         }
       }
     `,
@@ -478,17 +535,36 @@ export const storeOpsTools: SopetToolDefinition[] = [
   }),
   gqlTool({
     name: 'store_list_reviews',
-    description: 'List product reviews for a store.',
+    description: 'List product reviews for a store with customer name, reply, and images.',
     role: 'store',
     inputSchema: {
       storeId: storeIdField,
       page: z.number().int().min(1).optional(),
       limit: z.number().int().min(1).max(100).optional(),
+      replyFilter: z.string().optional(),
+      ratingFilter: z.string().optional(),
     },
     query: `
-      query StoreProductReviews($storeId: String!, $page: Int, $limit: Int) {
-        storeProductReviews(storeId: $storeId, page: $page, limit: $limit) {
-          items { id rating comment productId productName createdAt }
+      query StoreProductReviews(
+        $storeId: String!
+        $page: Int
+        $limit: Int
+        $replyFilter: String
+        $ratingFilter: String
+      ) {
+        storeProductReviews(
+          storeId: $storeId
+          page: $page
+          limit: $limit
+          replyFilter: $replyFilter
+          ratingFilter: $ratingFilter
+        ) {
+          items {
+            id rating comment productId productName productSlug productImageUrl createdAt
+            customerId customerName customerProfilePhotoUrl
+            reply { id body createdAt updatedAt }
+            images { id url }
+          }
           pagination { page limit total totalPages }
         }
       }
@@ -497,6 +573,8 @@ export const storeOpsTools: SopetToolDefinition[] = [
       storeId: args.storeId,
       page: args.page ?? 1,
       limit: args.limit ?? 20,
+      replyFilter: args.replyFilter,
+      ratingFilter: args.ratingFilter,
     }),
     pick: 'storeProductReviews',
   }),
