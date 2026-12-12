@@ -7,6 +7,7 @@ import { adminPlatformTools } from './admin/platform';
 import { adminMoreTools } from './admin/more';
 import { storeProductTools } from './store/products';
 import { storeOpsTools } from './store/ops';
+import { storeVendorReadTools } from './store/vendor-reads';
 import { vendorOnlyTools } from './vendor/only';
 import { errorResult, jsonResult, type SopetToolDefinition } from './types';
 
@@ -19,6 +20,7 @@ export function allTools(): SopetToolDefinition[] {
     ...adminMoreTools,
     ...storeProductTools,
     ...storeOpsTools,
+    ...storeVendorReadTools,
     ...vendorOnlyTools,
   ];
 }

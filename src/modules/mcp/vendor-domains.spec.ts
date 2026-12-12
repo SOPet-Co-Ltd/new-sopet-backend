@@ -22,7 +22,7 @@ describe('vendor MCP domains', () => {
     ]);
   });
 
-  it('catalog lists every tool for each domain with no payout, team, or API-key tools', () => {
+  it('catalog lists every tool for each domain and excludes payout requests and API key mutations', () => {
     const catalog = getVendorMcpCatalog();
     expect(catalog).toHaveLength(7);
 
@@ -31,6 +31,10 @@ describe('vendor MCP domains', () => {
     for (const excluded of EXCLUDED_VENDOR_MCP_TOOL_NAMES) {
       expect(allCatalogToolNames).not.toContain(excluded);
     }
+
+    expect(allCatalogToolNames).toContain('vendor_get_payout_summary');
+    expect(allCatalogToolNames).toContain('store_get_order');
+    expect(allCatalogToolNames).toContain('store_get_analytics');
 
     for (const entry of catalog) {
       expect(entry.tools.length).toBeGreaterThan(0);
