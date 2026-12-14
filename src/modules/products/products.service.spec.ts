@@ -680,6 +680,7 @@ describe('ProductsService', () => {
         shippingOptionsService as never,
         storageService as never,
         undefined,
+        undefined,
         { enqueueProductEmbeddings, enqueueProductEmbedding: jest.fn() } as never,
       );
 

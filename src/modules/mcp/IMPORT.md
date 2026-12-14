@@ -45,6 +45,15 @@ For one store (admin session + `storeId`):
 5. **Shipping** — store shipping option tools when the store needs a default rate
 6. **Publish when ready** — `store_get_publish_checklist` → `store_publish_product` / `store_publish_products`
 
+### Search keyword rules (admin)
+
+To map shopper queries (e.g. `ยาเห็บ`) to products via name/description/brand matches:
+
+1. `admin_list_search_keyword_rules` — inspect rules
+2. `admin_create_search_keyword_rule` — `keyword` + `matchTerms` (e.g. `nexgard`, `bravecto`)
+3. `admin_reapply_search_keywords` — backfill all products (or wait for product create/update)
+4. `admin_lookup_products_for_search_keywords` + `admin_update_product_search_keywords` — per-product overrides
+
 After a create that previously returned HTTP 400, call `store_list_products` (search by SKU prefix / name) — GraphQL may have persisted the mutation before the invalid selection set failed.
 
 ## Working vs broken (current)

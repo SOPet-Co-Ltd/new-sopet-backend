@@ -6,6 +6,7 @@ import { PersonalizationService } from '../search/personalization.service';
 import { SearchAnalyticsService } from '../search/search-analytics.service';
 import { SearchRepository } from '../search/search.repository';
 import { SearchSettingsService } from '../search/search-settings.service';
+import { SearchKeywordService } from '../search/search-keyword.service';
 import { ProductStatus } from '../../database/entities/product.entity';
 import type { GraphqlContext } from '../../graphql/loaders/graphql-context.types';
 import type { ProductType } from '../../graphql/models/types';
@@ -34,6 +35,9 @@ describe('ProductsResolver', () => {
   const searchSettingsService = {
     getRankingWeights: jest.fn(),
   };
+  const searchKeywordService = {
+    getProductKeywords: jest.fn(),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -47,6 +51,7 @@ describe('ProductsResolver', () => {
         { provide: SearchRepository, useValue: searchRepository },
         { provide: PersonalizationService, useValue: personalizationService },
         { provide: SearchSettingsService, useValue: searchSettingsService },
+        { provide: SearchKeywordService, useValue: searchKeywordService },
       ],
     }).compile();
 

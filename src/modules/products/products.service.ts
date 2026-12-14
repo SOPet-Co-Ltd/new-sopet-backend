@@ -39,6 +39,8 @@ import {
 import { payablePriceSortExpression } from './payable-price-sort';
 import { assertPositiveSellPrice } from './sell-price';
 import { SearchService } from '../search/search.service';
+import { SearchKeywordService } from '../search/search-keyword.service';
+import { productSearchKeywordsMatchSql } from '../search/search-keyword-match.util';
 import { SearchEmbeddingQueueService } from '../search/embedding/search-embedding-queue.service';
 import { StorageService } from '../storage/storage.service';
 import { PUBLIC_API_MAX_PRODUCT_IMAGES } from '../storage/upload.rules';
@@ -93,6 +95,7 @@ export class ProductsService {
     private readonly shippingOptionsService: ShippingOptionsService,
     private readonly storageService: StorageService,
     @Optional() private readonly searchService?: SearchService,
+    @Optional() private readonly searchKeywordService?: SearchKeywordService,
     @Optional() private readonly searchEmbeddingQueueService?: SearchEmbeddingQueueService,
   ) {}
 
@@ -324,6 +327,10 @@ export class ProductsService {
       storeId,
       status: ProductStatus.DRAFT,
     });
+
+    if (this.searchKeywordService) {
+      await this.searchKeywordService.assignKeywordsToProduct(product);
+    }
 
     return this.productRepository.save(product);
   }
@@ -706,9 +713,14 @@ export class ProductsService {
     } = filters;
 
     if (search) {
-      queryBuilder.andWhere('(product.name ILIKE :search OR product.description ILIKE :search)', {
-        search: `%${search}%`,
-      });
+      const keywordClause = productSearchKeywordsMatchSql('product', ':searchRaw');
+      queryBuilder.andWhere(
+        `(product.name ILIKE :search OR product.description ILIKE :search OR ${keywordClause})`,
+        {
+          search: `%${search}%`,
+          searchRaw: search.trim(),
+        },
+      );
     }
 
     if (storeId) {
@@ -1390,6 +1402,10 @@ export class ProductsService {
     }
     if (taxonomy.brandRelation !== undefined) {
       product.brandRelation = taxonomy.brandRelation;
+    }
+
+    if (this.searchKeywordService) {
+      await this.searchKeywordService.assignKeywordsToProduct(product);
     }
 
     const saved = await this.productRepository.save(product);
