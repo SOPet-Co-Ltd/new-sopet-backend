@@ -270,4 +270,123 @@ export const adminPlatformTools: SopetToolDefinition[] = [
     variables: (args) => ({ input: args }),
     pick: 'createSearchSynonym',
   }),
+  gqlTool({
+    name: 'admin_list_search_keyword_rules',
+    description:
+      'List product search keyword rules (customer query term + match phrases for auto-tagging products).',
+    role: 'admin',
+    inputSchema: {},
+    query: `query { searchKeywordRules { id keyword matchTerms isActive updatedAt } }`,
+    pick: 'searchKeywordRules',
+  }),
+  gqlTool({
+    name: 'admin_create_search_keyword_rule',
+    description:
+      'Create a search keyword rule. keyword is what shoppers type; matchTerms match product name/description/brand.',
+    role: 'admin',
+    writes: true,
+    inputSchema: {
+      keyword: z.string().min(1).max(100),
+      matchTerms: z.array(z.string().max(100)).max(50),
+      isActive: z.boolean().optional(),
+    },
+    query: `
+      mutation CreateSearchKeywordRule($input: CreateSearchKeywordRuleInput!) {
+        createSearchKeywordRule(input: $input) { id keyword matchTerms isActive }
+      }
+    `,
+    variables: (args) => ({ input: args }),
+    pick: 'createSearchKeywordRule',
+  }),
+  gqlTool({
+    name: 'admin_update_search_keyword_rule',
+    description: 'Update a search keyword rule by id.',
+    role: 'admin',
+    writes: true,
+    inputSchema: {
+      id: z.string().uuid(),
+      keyword: z.string().min(1).max(100).optional(),
+      matchTerms: z.array(z.string().max(100)).max(50).optional(),
+      isActive: z.boolean().optional(),
+    },
+    query: `
+      mutation UpdateSearchKeywordRule($id: String!, $input: UpdateSearchKeywordRuleInput!) {
+        updateSearchKeywordRule(id: $id, input: $input) { id keyword matchTerms isActive }
+      }
+    `,
+    variables: (args) => ({
+      id: args.id,
+      input: Object.fromEntries(
+        Object.entries({
+          keyword: args.keyword,
+          matchTerms: args.matchTerms,
+          isActive: args.isActive,
+        }).filter(([, value]) => value !== undefined),
+      ),
+    }),
+    pick: 'updateSearchKeywordRule',
+  }),
+  gqlTool({
+    name: 'admin_delete_search_keyword_rule',
+    description: 'Delete a search keyword rule by id.',
+    role: 'admin',
+    writes: true,
+    inputSchema: { id: z.string().uuid() },
+    query: `mutation($id: String!) { deleteSearchKeywordRule(id: $id) }`,
+    pick: 'deleteSearchKeywordRule',
+  }),
+  gqlTool({
+    name: 'admin_lookup_products_for_search_keywords',
+    description: 'Search products by name fragment for editing stored search keywords (admin).',
+    role: 'admin',
+    inputSchema: {
+      query: z.string().min(1).describe('Product name search (min 2 characters recommended).'),
+      limit: z.number().int().min(1).max(50).optional(),
+    },
+    query: `
+      query AdminProductSearchKeywordLookup($query: String!, $limit: Int) {
+        adminProductSearchKeywordLookup(query: $query, limit: $limit) {
+          productId productName searchKeywords searchKeywordsManual searchKeywordsExcluded
+        }
+      }
+    `,
+    variables: (args) => ({
+      query: args.query,
+      limit: args.limit ?? 20,
+    }),
+    pick: 'adminProductSearchKeywordLookup',
+  }),
+  gqlTool({
+    name: 'admin_update_product_search_keywords',
+    description:
+      'Set effective search keywords on a product (must be active rule keywords; merges with auto rules).',
+    role: 'admin',
+    writes: true,
+    inputSchema: {
+      productId: z.string().uuid(),
+      keywords: z.array(z.string().min(1).max(100)),
+    },
+    query: `
+      mutation UpdateProductSearchKeywords($productId: String!, $keywords: [String!]!) {
+        updateProductSearchKeywords(productId: $productId, keywords: $keywords) {
+          productId productName searchKeywords searchKeywordsManual searchKeywordsExcluded
+        }
+      }
+    `,
+    variables: (args) => ({
+      productId: args.productId,
+      keywords: args.keywords,
+    }),
+    pick: 'updateProductSearchKeywords',
+  }),
+  gqlTool({
+    name: 'admin_reapply_search_keywords',
+    description:
+      'Recompute search keywords on all products from active rules (respects manual overrides).',
+    role: 'admin',
+    writes: true,
+    inputSchema: {},
+    query: `mutation { reapplySearchKeywords { updated } }`,
+    pick: 'reapplySearchKeywords',
+  }),
 ];
