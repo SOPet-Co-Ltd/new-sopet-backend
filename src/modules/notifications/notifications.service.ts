@@ -161,12 +161,28 @@ export class NotificationsService {
     }
 
     const orderUrl = this.buildCustomerOrderUrl(orderWithItems);
-    await this.emailDeliveryService.sendOrderStatusChanged(email, {
+    const emailParams = {
       orderNumber: orderWithItems.orderNumber,
       status,
       orderDate: this.formatOrderDate(orderWithItems.createdAt),
       orderUrl,
-    });
+    };
+
+    if (status === 'shipped') {
+      const shipments = (orderWithItems.items ?? []).map((item) => ({
+        storeId: item.storeId,
+        trackingNumber: item.trackingNumber,
+        fulfillmentProvider: item.fulfillmentProvider,
+        trackingUrl: item.trackingUrl,
+      }));
+      await this.emailDeliveryService.sendOrderShipped(email, {
+        ...emailParams,
+        shipments,
+      });
+      return;
+    }
+
+    await this.emailDeliveryService.sendOrderStatusChanged(email, emailParams);
   }
 
   async createUserNotification(
