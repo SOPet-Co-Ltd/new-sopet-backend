@@ -30,6 +30,7 @@ import { PersonalizationService } from '../search/personalization.service';
 import { SearchAnalyticsService } from '../search/search-analytics.service';
 import { SearchRepository } from '../search/search.repository';
 import { SearchSettingsService } from '../search/search-settings.service';
+import { SearchKeywordService } from '../search/search-keyword.service';
 import { ProductsService } from './products.service';
 import {
   AddProductImageInput,
@@ -238,6 +239,7 @@ export class ProductsResolver {
     private readonly productsService: ProductsService,
     private readonly analyticsService: AnalyticsService,
     private readonly searchAnalyticsService: SearchAnalyticsService,
+    private readonly searchKeywordService: SearchKeywordService,
     private readonly searchRepository: SearchRepository,
     private readonly personalizationService: PersonalizationService,
     private readonly searchSettingsService: SearchSettingsService,
@@ -435,6 +437,20 @@ export class ProductsResolver {
     const product = await this.productsService.findOne(id);
     await this.productsService.resolveActiveStoreId(userId, product.storeId, role);
     return mapProduct(product);
+  }
+
+  @Query(() => [String])
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'vendor')
+  async vendorProductLearnedSearchKeywords(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: string,
+    @Args('productId') productId: string,
+  ): Promise<string[]> {
+    const product = await this.productsService.findOne(productId);
+    await this.productsService.resolveActiveStoreId(userId, product.storeId, role);
+    const keywords = await this.searchKeywordService.getProductKeywords(productId);
+    return keywords.searchKeywordsLearned;
   }
 
   @Query(() => ProductPublishChecklistType)

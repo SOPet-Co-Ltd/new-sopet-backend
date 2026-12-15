@@ -31,6 +31,7 @@ import { SearchAnalyticsService } from '../../src/modules/search/search-analytic
 import { SearchRepository } from '../../src/modules/search/search.repository';
 import { PersonalizationService } from '../../src/modules/search/personalization.service';
 import { SearchSettingsService } from '../../src/modules/search/search-settings.service';
+import { SearchKeywordService } from '../../src/modules/search/search-keyword.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { StorageService } from '../../src/modules/storage/storage.service';
 import { AuditLogsService } from '../../src/modules/audit-logs/audit-logs.service';
@@ -74,6 +75,20 @@ export const searchTaxonomyGraphqlMockProviders = [
     provide: SearchSettingsService,
     useValue: {
       getRankingWeights: jest.fn().mockResolvedValue({}),
+    },
+  },
+  {
+    provide: SearchKeywordService,
+    useValue: {
+      getProductKeywords: jest.fn().mockResolvedValue({
+        productId: '',
+        productName: '',
+        searchKeywords: [],
+        searchKeywordsManual: [],
+        searchKeywordsExcluded: [],
+        searchKeywordsLearned: [],
+      }),
+      assignKeywordsToProduct: jest.fn().mockResolvedValue(undefined),
     },
   },
   {

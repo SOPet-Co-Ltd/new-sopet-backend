@@ -637,6 +637,12 @@ input CreateSaleCampaignInput {
   storeId: String
 }
 
+input CreateSearchKeywordRuleInput {
+  isActive: Boolean = true
+  keyword: String!
+  matchTerms: [String!]!
+}
+
 input CreateSearchSynonymInput {
   expansion: String!
   isActive: Boolean = true
@@ -831,6 +837,7 @@ enum EmailTemplateKey {
   ADMIN_INVITE
   EMAIL_VERIFICATION
   ORDER_PAID
+  ORDER_SHIPPED
   ORDER_STATUS_CHANGED
   PASSWORD_RESET
   STORE_MEMBER_INVITE
@@ -1091,6 +1098,7 @@ type Mutation {
   createReview(input: CreateReviewInput!): ReviewType!
   createReviewReply(input: CreateReviewReplyInput!): ReviewReplyType!
   createSaleCampaign(input: CreateSaleCampaignInput!): SaleCampaignType!
+  createSearchKeywordRule(input: CreateSearchKeywordRuleInput!): SearchKeywordRuleType!
   createSearchSynonym(input: CreateSearchSynonymInput!): SearchSynonymType!
   createShippingOption(input: CreateShippingOptionInput!, storeId: String): StoreShippingOptionType!
   createShippingProvider(input: CreateShippingProviderInput!): ShippingProviderType!
@@ -1115,6 +1123,7 @@ type Mutation {
   deleteProductVariant(variantId: String!): Boolean!
   deletePromotion(id: String!): Boolean!
   deleteSaleCampaign(id: String!): Boolean!
+  deleteSearchKeywordRule(id: String!): Boolean!
   deleteSearchSynonym(id: String!): Boolean!
   deleteShippingOption(id: String!, storeId: String): Boolean!
   deleteShippingProvider(id: String!): Boolean!
@@ -1131,6 +1140,8 @@ type Mutation {
   publishProduct(id: String!): ProductType!
   publishProducts(ids: [String!]!): BatchPublishProductsResultType!
   reactivateAccount(input: ReactivateAccountInput!): CustomerAuthPayload!
+  reapplySearchKeywords: ReapplySearchKeywordsResultType!
+  recordSearchKeywordSignal(input: RecordSearchKeywordSignalInput!): RecordSearchKeywordSignalResultType!
   refreshToken(input: RefreshTokenInput!): AuthTokens!
   registerStore(input: RegisterStoreInput!): VendorAuthPayload!
   registerVendor(input: RegisterVendorInput!): VendorAuthPayload!
@@ -1204,11 +1215,13 @@ type Mutation {
   updatePlatformSponsor(input: UpdatePlatformSponsorInput!): PlatformSponsorType!
   updateProduct(id: String!, input: UpdateProductInput!): ProductType!
   updateProductImage(imageId: String!, input: UpdateProductImageInput!): ProductImageType!
+  updateProductSearchKeywords(keywords: [String!]!, productId: String!): ProductSearchKeywordsType!
   updateProductVariant(input: UpdateProductVariantInput!, variantId: String!): ProductVariantType!
   updateProfile(input: UpdateProfileInput!): CustomerProfile!
   updatePromotion(id: String!, input: UpdatePromotionInput!): PromotionType!
   updateReviewReply(input: UpdateReviewReplyInput!): ReviewReplyType!
   updateSaleCampaign(id: String!, input: UpdateSaleCampaignInput!): SaleCampaignType!
+  updateSearchKeywordRule(id: String!, input: UpdateSearchKeywordRuleInput!): SearchKeywordRuleType!
   updateSearchRankingWeights(input: UpdateSearchRankingWeightsInput!): SearchRankingWeightsType!
   updateSearchSynonym(id: String!, input: UpdateSearchSynonymInput!): SearchSynonymType!
   updateShippingOption(id: String!, input: UpdateShippingOptionInput!, storeId: String): StoreShippingOptionType!
@@ -1648,6 +1661,15 @@ type ProductReviewBreakdownType {
   reviewCount: Int!
 }
 
+type ProductSearchKeywordsType {
+  productId: String!
+  productName: String!
+  searchKeywords: [String!]!
+  searchKeywordsExcluded: [String!]!
+  searchKeywordsLearned: [String!]!
+  searchKeywordsManual: [String!]!
+}
+
 type ProductType {
   averageRating: Float!
   basePrice: Float!
@@ -1764,6 +1786,7 @@ type Query {
   adminCustomers(limit: Int! = 20, page: Int! = 1, search: String): AdminCustomerConnection!
   adminOrder(id: String!): AdminOrder!
   adminOrders(limit: Int = 20, page: Int = 1, search: String, status: String): AdminOrderConnection!
+  adminProductSearchKeywordLookup(limit: Int = 20, query: String!): [ProductSearchKeywordsType!]!
   adminStore(id: String!): AdminStoreType!
   adminStorePayoutSummary(storeId: String!): PayoutSummaryType!
   adminStorePayouts(limit: Int = 20, page: Int = 1, storeId: String!): PayoutConnection!
@@ -1866,6 +1889,7 @@ type Query {
   productBySlug(slug: String!, storeId: String!): ProductType!
   productPublishChecklist(productId: String!): ProductPublishChecklistType!
   productReviews(limit: Int = 100, page: Int = 1, productId: String!): [ReviewType!]!
+  productSearchKeywords(productId: String!): ProductSearchKeywordsType!
   productVariantSyncImpact(productId: String!, variants: [SyncProductVariantItemInput!]!): ProductVariantSyncImpactType!
   products(brandIds: [String!], category: String, limit: Int = 20, maxPrice: Int, minPrice: Int, page: Int = 1, petTypeIds: [String!], search: String, searchContext: SearchContextInput, sessionId: String, sortBy: String, sortOrder: String, storeId: String, tag: String): ProductConnection!
   promotion(id: String!): PromotionType!
@@ -1879,6 +1903,7 @@ type Query {
   searchAnalyticsSummary(fromDate: DateTime, toDate: DateTime): SearchAnalyticsSummaryType!
   searchAnalyticsTopQueries(fromDate: DateTime, limit: Int = 50, toDate: DateTime): [SearchAnalyticsQueryRowType!]!
   searchAnalyticsZeroResultQueries(fromDate: DateTime, limit: Int = 50, toDate: DateTime): [SearchAnalyticsQueryRowType!]!
+  searchKeywordRules: [SearchKeywordRuleType!]!
   searchRankingWeights: SearchRankingWeightsType!
   searchRecoverySuggestions(query: String!): [String!]!
   searchSuggestions(limit: Int = 10, query: String!, sessionId: String): SearchSuggestionsPayloadType!
@@ -1913,6 +1938,7 @@ type Query {
   vendorOrder(id: String!, storeId: String!): OrderType!
   vendorOrders(limit: Int = 20, page: Int = 1, paymentMethod: String, queue: VendorOrderQueueFilter = ALL, search: String, status: String, storeId: String!): VendorOrderConnection!
   vendorProduct(id: String!): ProductType!
+  vendorProductLearnedSearchKeywords(productId: String!): [String!]!
   vendorProducts(brandIds: [String!], category: String, limit: Int = 20, maxPrice: Float, minPrice: Float, page: Int = 1, petTypeIds: [String!], search: String, status: String, storeId: String, tag: String): ProductConnection!
   vendorPublishableProductIds(search: String, storeId: String): VendorPublishableProductIdsType!
   vendorPublishableProducts(limit: Int = 20, page: Int = 1, search: String, storeId: String): ProductConnection!
@@ -1920,6 +1946,22 @@ type Query {
 
 input ReactivateAccountInput {
   reactivationToken: String!
+}
+
+type ReapplySearchKeywordsResultType {
+  updated: Int!
+}
+
+input RecordSearchKeywordSignalInput {
+  productId: String!
+  query: String!
+  sessionId: String!
+  source: String!
+}
+
+type RecordSearchKeywordSignalResultType {
+  promoted: Boolean!
+  recorded: Boolean!
 }
 
 input RefreshTokenInput {
@@ -2099,6 +2141,14 @@ type SearchAnalyticsSummaryType {
 input SearchContextInput {
   recentProductIds: [String!]
   recentQueries: [String!]
+}
+
+type SearchKeywordRuleType {
+  id: String!
+  isActive: Boolean!
+  keyword: String!
+  matchTerms: [String!]!
+  updatedAt: DateTime!
 }
 
 type SearchProductSuggestionType {
@@ -2683,6 +2733,12 @@ input UpdateSaleCampaignInput {
   name: String
   priority: Int
   startsAt: String
+}
+
+input UpdateSearchKeywordRuleInput {
+  isActive: Boolean
+  keyword: String
+  matchTerms: [String!]
 }
 
 input UpdateSearchRankingWeightsInput {
