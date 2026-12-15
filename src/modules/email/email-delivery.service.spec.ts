@@ -89,9 +89,10 @@ describe('EmailDeliveryService', () => {
       customerName: 'คุณลูกค้า',
     });
     expect(options.vars.itemsHtml).toContain('Dog Food');
-    // CMS body already owns the outer <table> + headers; itemsHtml must be rows only.
-    expect(options.vars.itemsHtml).toContain('<tr');
-    expect(options.vars.itemsHtml).not.toContain('<table');
+    // CMS body owns section heading; itemsHtml is per-line item cards.
+    expect(options.vars.itemsHtml).toContain('จำนวน');
+    expect(options.vars.itemsHtml).toContain('<table');
+    expect(options.vars.itemsHtml).not.toContain('<th');
     expect(options.fallbackParams).toBe(params);
   });
 
@@ -105,8 +106,35 @@ describe('EmailDeliveryService', () => {
       orderUrl: 'https://sopet.org/orders/1',
     });
 
-    const [, options] = renderer.renderForSend.mock.calls[0];
+    const [key, options] = renderer.renderForSend.mock.calls[0];
+    expect(key).toBe(EmailTemplateKey.ORDER_STATUS_CHANGED);
     expect(options.vars.statusLabel).toBe('จัดส่งแล้ว');
+    expect(options.vars.shipmentsHtml).toBeUndefined();
+  });
+
+  it('sendOrderShipped builds shipmentsHtml from order line items', async () => {
+    const { delivery, renderer } = createDeliveryService();
+    renderer.renderForSend.mockResolvedValue(DB_RESULT);
+
+    await delivery.sendOrderShipped('customer@example.com', {
+      orderNumber: 'ORD-1',
+      status: 'shipped',
+      orderUrl: 'https://sopet.org/orders/1',
+      shipments: [
+        {
+          storeId: 'store-1',
+          trackingNumber: 'TH999',
+          fulfillmentProvider: 'Kerry',
+          trackingUrl: null,
+        },
+      ],
+    });
+
+    const [key, options] = renderer.renderForSend.mock.calls[0];
+    expect(key).toBe(EmailTemplateKey.ORDER_SHIPPED);
+    expect(options.vars.shipmentsHtml).toContain('TH999');
+    expect(options.vars.shipmentsHtml).toContain('เลขพัสดุ');
+    expect(options.vars.shipmentsText).toContain('TH999');
   });
 
   it('sendVendorAccountSuspended defaults vendorName when not provided (matches legacy TS fallback default)', async () => {

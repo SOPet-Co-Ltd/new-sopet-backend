@@ -6,6 +6,7 @@ export enum EmailTemplateKey {
   EMAIL_VERIFICATION = 'email_verification',
   ORDER_PAID = 'order_paid',
   ORDER_STATUS_CHANGED = 'order_status_changed',
+  ORDER_SHIPPED = 'order_shipped',
   VENDOR_ACCOUNT_SUSPENDED = 'vendor_account_suspended',
 }
 
