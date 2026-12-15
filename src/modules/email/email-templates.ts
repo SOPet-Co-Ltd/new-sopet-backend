@@ -43,7 +43,7 @@ export function formatOrderStatus(status: string): string {
   const labels: Record<string, string> = {
     pending_payment: 'รอชำระเงิน',
     paid: 'ชำระเงินแล้ว',
-    processing: 'กำลังเตรียมสินค้า',
+    processing: 'ระหว่างดำเนินการ',
     on_hold: 'พักการจัดส่ง',
     hold_resumed: 'กลับมาดำเนินการ',
     shipped: 'จัดส่งแล้ว',

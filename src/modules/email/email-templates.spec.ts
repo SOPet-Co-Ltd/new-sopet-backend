@@ -1,6 +1,7 @@
 import {
   adminInviteTemplate,
   emailVerificationTemplate,
+  formatOrderStatus,
   orderPaidTemplate,
   orderStatusChangedTemplate,
   passwordResetTemplate,
@@ -67,6 +68,12 @@ const templates = [
       }),
   ],
 ] as const;
+
+describe('formatOrderStatus', () => {
+  it('labels processing as ระหว่างดำเนินการ', () => {
+    expect(formatOrderStatus('processing')).toBe('ระหว่างดำเนินการ');
+  });
+});
 
 describe('email templates', () => {
   it.each(templates)('%s uses shared branded layout', (_name, buildTemplate) => {
