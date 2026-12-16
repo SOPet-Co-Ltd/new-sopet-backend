@@ -141,6 +141,49 @@ describe('NotificationsService', () => {
       expect(orderRepo.findOne).not.toHaveBeenCalled();
     });
 
+    it('formats the paid email time in Asia/Bangkok when the server timezone is UTC', async () => {
+      const previousTz = process.env.TZ;
+      process.env.TZ = 'UTC';
+      try {
+        mockNoDedupeHit();
+        // 17:30 UTC is 00:30 the next calendar day in Thailand (UTC+7).
+        const paidAt = new Date('2025-07-11T17:30:00.000Z');
+        const order = {
+          id: 'order-tz',
+          orderNumber: 'ORD-TZ',
+          customerId: 'cust-1',
+          paymentMethod: 'promptpay',
+          subtotal: 100,
+          discountAmount: 0,
+          shippingFee: 0,
+          total: 100,
+          createdAt: paidAt,
+          paidAt,
+          items: [],
+        } as unknown as Order;
+        customerRepo.findOne.mockResolvedValue({
+          id: 'cust-1',
+          email: 'user@example.com',
+          fullName: 'คุณสมชาย',
+        });
+
+        await service.notifyOrderPaid(order);
+
+        expect(emailDeliveryService.sendOrderPaid).toHaveBeenCalledWith(
+          'user@example.com',
+          expect.objectContaining({
+            orderDate: '12 กรกฎาคม 2568 เวลา 00:30',
+          }),
+        );
+      } finally {
+        if (previousTz === undefined) {
+          delete process.env.TZ;
+        } else {
+          process.env.TZ = previousTz;
+        }
+      }
+    });
+
     it('creates in-app notification even when customer has no email', async () => {
       mockNoDedupeHit();
       const order = {
