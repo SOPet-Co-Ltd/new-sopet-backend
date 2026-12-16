@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { EmailDeliveryService } from '../email/email-delivery.service';
 import { formatOrderStatus } from '../email/email-templates';
+import { BANGKOK_ORDER_TIME_ZONE } from '../orders/order-number';
 import { Order } from '../../database/entities/order.entity';
 import { OrderItem } from '../../database/entities/order-item.entity';
 import { Customer } from '../../database/entities/customer.entity';
@@ -47,6 +48,7 @@ export class NotificationsService {
     return date.toLocaleString('th-TH', {
       dateStyle: 'long',
       timeStyle: 'short',
+      timeZone: BANGKOK_ORDER_TIME_ZONE,
     });
   }
 
