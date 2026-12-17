@@ -677,6 +677,18 @@ export class OrdersService {
       for (const promotion of appliedPromotions) {
         const promoDiscount = discountsByPromotionId[promotion.id] ?? 0;
 
+        await this.promotionsService.reservePromotionUsage(
+          manager,
+          promotion.id,
+          customerId
+            ? { customerId }
+            : normalizedGuestPhone
+              ? linkedCustomerId
+                ? { customerId: linkedCustomerId, guestPhone: normalizedGuestPhone }
+                : { guestPhone: normalizedGuestPhone }
+              : undefined,
+        );
+
         await manager.save(
           PromotionUsage,
           manager.create(PromotionUsage, {

@@ -88,7 +88,10 @@ describe('OrdersService', () => {
       notifyVendorsAboutNewOrder: jest.fn().mockResolvedValue(undefined),
       notifyVendorsAboutOrderStatus: jest.fn().mockResolvedValue(undefined),
     };
-    promotionsService = { applyStackedPromotions: jest.fn() };
+    promotionsService = {
+      applyStackedPromotions: jest.fn(),
+      reservePromotionUsage: jest.fn().mockResolvedValue(undefined),
+    };
     guestOrderLinkService = { mergeGuestOrders: jest.fn() };
     customerRepository = {
       findActiveByPhone: jest.fn().mockResolvedValue(null),
