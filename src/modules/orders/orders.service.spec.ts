@@ -2140,6 +2140,13 @@ describe('OrdersService', () => {
         'items.storeId = :storeId',
         { storeId: 'store-1' },
       );
+      expect(loadQb.leftJoinAndSelect).toHaveBeenCalledWith(
+        'order.shippingAddress',
+        'shippingAddress',
+      );
+      expect(loadQb.select).toHaveBeenCalledWith(
+        expect.arrayContaining(['shippingAddress.id', 'shippingAddress.fullName']),
+      );
       expect(result.items.map((order) => order.id)).toEqual(['ord-2', 'ord-1']);
       expect(result.pagination.total).toBe(2);
       expect(result.actionableCount).toBe(1);

@@ -1018,6 +1018,7 @@ export class OrdersService {
     const orders = await this.orderRepository
       .createQueryBuilder('order')
       .leftJoinAndSelect('order.items', 'items', 'items.storeId = :storeId', { storeId })
+      .leftJoinAndSelect('order.shippingAddress', 'shippingAddress')
       .where('order.id IN (:...ids)', { ids })
       .select([
         'order.id',
@@ -1038,6 +1039,8 @@ export class OrdersService {
         'items.trackingNumber',
         'items.fulfillmentProvider',
         'items.trackingUrl',
+        'shippingAddress.id',
+        'shippingAddress.fullName',
       ])
       .getMany();
 
