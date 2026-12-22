@@ -55,6 +55,7 @@ import { PromotionUsage } from '../src/database/entities/promotion-usage.entity'
 import { AuditLog } from '../src/database/entities/audit-log.entity';
 import { isPostgresAvailable } from './helpers';
 import { createTypeOrmTestOptions } from './helpers/typeorm-test.config';
+import { iamE2eEntities, iamE2eProviders } from './helpers/iam-e2e.providers';
 import {
   STORE_COMMISSION_E2E_HOLD_PRODUCT,
   STORE_COMMISSION_E2E_HOLD_SHIPPING,
@@ -195,6 +196,7 @@ describe('store commission service-integration-e2e harness', () => {
           Promotion,
           PromotionUsage,
           AuditLog,
+          ...iamE2eEntities,
         ]),
         GraphQLModule.forRoot<ApolloDriverConfig>({
           driver: ApolloDriver,
@@ -206,6 +208,7 @@ describe('store commission service-integration-e2e harness', () => {
         PayoutsResolver,
         PayoutsService,
         StoresService,
+        ...iamE2eProviders,
         JwtStrategy,
         JwtAuthGuard,
         RolesGuard,
