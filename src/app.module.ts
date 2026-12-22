@@ -11,6 +11,7 @@ import beamConfig from './config/beam.config';
 import storageConfig from './config/storage.config';
 import twilioConfig from './config/twilio.config';
 import resendConfig from './config/resend.config';
+import sesConfig from './config/ses.config';
 import thaibulksmsConfig from './config/thaibulksms.config';
 import redisConfig from './config/redis.config';
 import searchConfig from './config/search.config';
@@ -68,6 +69,7 @@ import { getPostgresSslOptions } from './database/postgres-ssl.util';
         twilioConfig,
         thaibulksmsConfig,
         resendConfig,
+        sesConfig,
         redisConfig,
         searchConfig,
         paymentConfig,
