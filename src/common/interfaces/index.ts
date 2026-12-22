@@ -2,7 +2,7 @@ export interface JwtPayload {
   sub: string; // user/customer ID
   email?: string;
   phone?: string;
-  role?: 'admin' | 'vendor' | 'customer';
+  role?: 'admin' | 'admin_staff' | 'marketing' | 'vendor' | 'customer';
   storeId?: string;
   /** Session version; must match entity token_version (SOPET-M-01). */
   ver: number;

@@ -12,7 +12,7 @@ describe('ApiKeysService', () => {
     findOne: jest.Mock;
   };
   let storesService: {
-    assertStoreManagerIfVendor: jest.Mock;
+    assertStoreApiAccessIfVendor: jest.Mock;
     findOne: jest.Mock;
   };
 
@@ -31,7 +31,7 @@ describe('ApiKeysService', () => {
       findOne: jest.fn(),
     };
     storesService = {
-      assertStoreManagerIfVendor: jest.fn().mockResolvedValue(undefined),
+      assertStoreApiAccessIfVendor: jest.fn().mockResolvedValue(undefined),
       findOne: jest.fn().mockResolvedValue({
         id: 'store-1',
         status: StoreStatus.APPROVED,
@@ -44,7 +44,7 @@ describe('ApiKeysService', () => {
   it('creates a hashed key and returns the secret once', async () => {
     const result = await service.create('user-1', 'store-1', 'Integration', 'vendor');
 
-    expect(storesService.assertStoreManagerIfVendor).toHaveBeenCalledWith(
+    expect(storesService.assertStoreApiAccessIfVendor).toHaveBeenCalledWith(
       'vendor',
       'user-1',
       'store-1',
@@ -108,7 +108,7 @@ describe('ApiKeysService', () => {
 
     await service.revoke('user-1', 'store-1', 'key-1', 'vendor');
 
-    expect(storesService.assertStoreManagerIfVendor).toHaveBeenCalledWith(
+    expect(storesService.assertStoreApiAccessIfVendor).toHaveBeenCalledWith(
       'vendor',
       'user-1',
       'store-1',

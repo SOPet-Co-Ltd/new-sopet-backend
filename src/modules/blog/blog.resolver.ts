@@ -1,6 +1,6 @@
 import { UseGuards } from '@nestjs/common';
 import { Args, Context, ID, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
-import { Public, Roles, CurrentUser } from '../../common/decorators';
+import { Public, Roles, CurrentUser, RequireAdminPermission } from '../../common/decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { BlogPost, BlogPostStatus } from '../../database/entities/blog-post.entity';
@@ -95,7 +95,8 @@ export class BlogResolver {
 
   @Query(() => [BlogPostType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.blog.read')
   async adminBlogPosts(): Promise<BlogPostType[]> {
     const posts = await this.blogService.findAllAdmin();
     return Promise.all(posts.map((post) => mapBlogPostEntity(post, this.blogService)));
@@ -103,7 +104,8 @@ export class BlogResolver {
 
   @Query(() => BlogPostConnection)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.blog.read')
   async adminBlogPostsConnection(
     @Args('input', { nullable: true }) input?: BlogPostsQueryInput,
   ): Promise<BlogPostConnection> {
@@ -121,7 +123,8 @@ export class BlogResolver {
 
   @Query(() => BlogPostType, { nullable: true })
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.blog.read')
   async adminBlogPost(@Args('id', { type: () => ID }) id: string): Promise<BlogPostType | null> {
     const post = await this.blogService.findByIdAdmin(id);
     if (!post) {
@@ -132,7 +135,8 @@ export class BlogResolver {
 
   @Mutation(() => BlogPostType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.blog.write')
   async createBlogPost(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -156,7 +160,8 @@ export class BlogResolver {
 
   @Mutation(() => BlogPostType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.blog.write')
   async updateBlogPost(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -206,7 +211,8 @@ export class BlogResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.blog.write')
   async deleteBlogPost(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,

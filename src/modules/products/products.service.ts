@@ -153,6 +153,14 @@ export class ProductsService {
   ): Promise<void> {
     // Admin may act on any existing store (including suspended). Vendors keep
     // membership + live suspension checks.
+    if (action !== 'access') {
+      await this.storesService.assertStoreSalesWriteIfVendor(role, userId, storeId);
+      await this.storesService.assertActorStoreAccess(role, userId, storeId, {
+        requireActive: role === 'admin' ? false : requireActive,
+        action,
+      });
+      return;
+    }
     await this.storesService.assertActorStoreAccess(role, userId, storeId, {
       requireActive: role === 'admin' ? false : requireActive,
       action,

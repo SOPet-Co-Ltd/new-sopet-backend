@@ -31,7 +31,7 @@ export class DashboardEventsResolver {
     }),
   })
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'vendor')
+  @Roles('admin', 'admin_staff', 'vendor')
   dashboardActivity() {
     return this.dashboardEventsService.dashboardActivityIterator();
   }

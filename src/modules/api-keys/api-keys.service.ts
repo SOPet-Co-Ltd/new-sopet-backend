@@ -36,7 +36,7 @@ export class ApiKeysService {
     name: string,
     role?: string,
   ): Promise<CreateStoreApiKeyResult> {
-    await this.storesService.assertStoreManagerIfVendor(role, userId, storeId);
+    await this.storesService.assertStoreApiAccessIfVendor(role, userId, storeId);
 
     const secret = `${KEY_PREFIX}${randomBytes(KEY_RANDOM_BYTES).toString('hex')}`;
     const keyHash = await bcrypt.hash(secret, BCRYPT_ROUNDS);
@@ -56,7 +56,7 @@ export class ApiKeysService {
   }
 
   async listForStore(userId: string, storeId: string, role?: string): Promise<StoreApiKey[]> {
-    await this.storesService.assertStoreManagerIfVendor(role, userId, storeId);
+    await this.storesService.assertStoreApiAccessIfVendor(role, userId, storeId);
 
     return this.apiKeyRepository.find({
       where: { storeId, revokedAt: IsNull() },
@@ -65,7 +65,7 @@ export class ApiKeysService {
   }
 
   async revoke(userId: string, storeId: string, keyId: string, role?: string): Promise<void> {
-    await this.storesService.assertStoreManagerIfVendor(role, userId, storeId);
+    await this.storesService.assertStoreApiAccessIfVendor(role, userId, storeId);
 
     const apiKey = await this.apiKeyRepository.findOne({
       where: { id: keyId, storeId, revokedAt: IsNull() },

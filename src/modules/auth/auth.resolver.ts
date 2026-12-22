@@ -40,7 +40,7 @@ export class AuthResolver {
 
   @Query(() => MeResult)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('customer', 'vendor', 'admin')
+  @Roles('customer', 'vendor', 'admin', 'admin_staff')
   @AllowSuspendedStore()
   async me(
     @CurrentUser('id') userId: string,
@@ -188,7 +188,7 @@ export class AuthResolver {
 
   @Mutation(() => UserProfile)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin')
+  @Roles('vendor', 'admin', 'admin_staff')
   @AllowSuspendedStore()
   async updateUserProfile(
     @CurrentUser('id') userId: string,
@@ -201,7 +201,7 @@ export class AuthResolver {
 
   @Mutation(() => MessagePayload)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin')
+  @Roles('vendor', 'admin', 'admin_staff')
   @AllowSuspendedStore()
   async changePassword(
     @CurrentUser('id') userId: string,

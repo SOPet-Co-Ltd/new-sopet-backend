@@ -16,6 +16,7 @@ export enum StoreMemberRole {
   OWNER = 'owner',
   MANAGER = 'manager',
   STAFF = 'staff',
+  DEVELOPER = 'developer',
 }
 
 @Entity('store_members')
@@ -44,6 +45,9 @@ export class StoreMember {
 
   @Column({ name: 'permissions', type: 'jsonb', default: {} })
   permissions!: Record<string, boolean>;
+
+  @Column({ name: 'store_role_id', type: 'uuid', nullable: true })
+  storeRoleId!: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt!: Date;

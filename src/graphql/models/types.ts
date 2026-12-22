@@ -1835,6 +1835,9 @@ export class AdminTeamMemberType {
   isActive!: boolean;
 
   @Field()
+  role!: string;
+
+  @Field()
   createdAt!: Date;
 }
 
@@ -1848,6 +1851,9 @@ export class AdminInvitationType {
 
   @Field()
   status!: string;
+
+  @Field()
+  role!: string;
 
   @Field()
   expiresAt!: string;

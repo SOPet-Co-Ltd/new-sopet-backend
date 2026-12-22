@@ -41,6 +41,8 @@ import {
   normalizeAdminListLimit,
   normalizeAdminListPage,
 } from '../../common/utils/admin-list-pagination.util';
+import { IamService } from '../iam/iam.service';
+import { StoreRolesService } from '../iam/store-roles.service';
 
 const VENDOR_REVENUE_EXCLUDED_STATUSES = [
   OrderStatus.CANCELLED,
@@ -146,7 +148,35 @@ export class StoresService {
     @Inject(forwardRef(() => StoreSuspensionHoldService))
     private readonly storeSuspensionHoldService: StoreSuspensionHoldService,
     private readonly emailDeliveryService: EmailDeliveryService,
+    private readonly iamService: IamService,
+    private readonly storeRolesService: StoreRolesService,
   ) {}
+
+  private isFullPlatformAdmin(role: string | undefined): boolean {
+    return this.iamService.isPlatformOwner(role);
+  }
+
+  private async assertStorePermissionForVendorPortal(
+    role: string | undefined,
+    userId: string,
+    storeId: string,
+    permissionId: string,
+  ): Promise<void> {
+    const trimmed = this.normalizeStoreId(storeId);
+    if (this.isFullPlatformAdmin(role)) {
+      await this.assertStoreExists(trimmed);
+      return;
+    }
+    if (this.iamService.isAdminPortalRole(role)) {
+      const adminPerms = await this.iamService.resolveAdminPermissions(userId, role);
+      this.iamService.assertAdminPermission(adminPerms, 'admin.stores.read', false);
+      await this.assertStoreExists(trimmed);
+      return;
+    }
+    const isOwner = await this.isStoreOwner(userId, trimmed);
+    const perms = await this.iamService.resolveStorePermissions(userId, trimmed, role);
+    this.iamService.assertStorePermission(perms, permissionId, isOwner);
+  }
 
   private async logAdminStoreAction(
     adminId: string,
@@ -212,7 +242,9 @@ export class StoresService {
       status: StoreStatus.PENDING,
     });
 
-    return this.storeRepository.save(store);
+    const saved = await this.storeRepository.save(store);
+    await this.storeRolesService.seedPresetsForStore(saved.id);
+    return saved;
   }
 
   async findAll(status?: StoreStatus): Promise<Store[]> {
@@ -519,7 +551,14 @@ export class StoresService {
     const action = options?.action ?? 'access';
     const requireActive = options?.requireActive ?? false;
 
-    if (role === 'admin' || role === UserRole.ADMIN) {
+    if (this.isFullPlatformAdmin(role)) {
+      await this.assertStoreExists(trimmed);
+      return trimmed;
+    }
+
+    if (this.iamService.isAdminPortalRole(role)) {
+      const adminPerms = await this.iamService.resolveAdminPermissions(userId, role);
+      this.iamService.assertAdminPermission(adminPerms, 'admin.stores.read', false);
       await this.assertStoreExists(trimmed);
       return trimmed;
     }
@@ -549,7 +588,7 @@ export class StoresService {
     jwtStoreId: string | undefined,
     argsStoreId?: string | null,
   ): Promise<string> {
-    if (role === 'admin' || role === UserRole.ADMIN) {
+    if (this.isFullPlatformAdmin(role) || this.iamService.isAdminPortalRole(role)) {
       if (!argsStoreId?.trim()) {
         throw new BadRequestException({
           code: 'STORE_ID_REQUIRED',
@@ -596,11 +635,18 @@ export class StoresService {
     userId: string,
     storeId: string,
   ): Promise<void> {
-    if (role === 'admin' || role === UserRole.ADMIN) {
+    if (this.isFullPlatformAdmin(role)) {
       await this.assertStoreExists(storeId);
       return;
     }
-    await this.assertStoreAccess(userId, storeId);
+    if (this.iamService.isAdminPortalRole(role)) {
+      const adminPerms = await this.iamService.resolveAdminPermissions(userId, role);
+      this.iamService.assertAdminPermission(adminPerms, 'admin.stores.read', false);
+      await this.assertStoreExists(storeId);
+      return;
+    }
+    await this.assertStorePermissionForVendorPortal(role, userId, storeId, 'vendor.stores.read');
+    await this.assertStoreAccess(userId, this.normalizeStoreId(storeId));
   }
 
   async assertStoreOwnerIfVendor(
@@ -608,11 +654,29 @@ export class StoresService {
     userId: string,
     storeId: string,
   ): Promise<void> {
-    if (role === 'admin' || role === UserRole.ADMIN) {
+    if (this.isFullPlatformAdmin(role)) {
       await this.assertStoreExists(storeId);
       return;
     }
-    await this.assertStoreOwner(userId, storeId);
+    if (this.iamService.isAdminPortalRole(role)) {
+      await this.assertStoreExists(storeId);
+      return;
+    }
+    const isOwner = await this.isStoreOwner(userId, storeId);
+    if (!isOwner) {
+      const perms = await this.iamService.resolveStorePermissions(
+        userId,
+        this.normalizeStoreId(storeId),
+        role,
+      );
+      this.iamService.assertStorePermission(perms, 'vendor.team.invite', false);
+      if (!perms.has('vendor.team.invite') && !perms.has('vendor.team.remove')) {
+        throw new ForbiddenException({
+          code: 'STORE_OWNER_REQUIRED',
+          message: 'Only the store owner can perform this action',
+        });
+      }
+    }
   }
 
   async assertStoreManagerIfVendor(
@@ -620,10 +684,12 @@ export class StoresService {
     userId: string,
     storeId: string,
   ): Promise<void> {
-    if (role === 'admin' || role === UserRole.ADMIN) {
-      await this.assertStoreExists(storeId);
-      return;
-    }
+    await this.assertStorePermissionForVendorPortal(
+      role,
+      userId,
+      storeId,
+      'vendor.reactivation.request',
+    );
     await this.assertStoreManager(userId, storeId);
   }
 
@@ -640,6 +706,69 @@ export class StoresService {
       where: { storeId, userId },
     });
     return membership?.role === StoreMemberRole.MANAGER;
+  }
+
+  async userHasStoreApiAccess(userId: string, storeId: string): Promise<boolean> {
+    if (await this.userHasStoreManagerAccess(userId, storeId)) {
+      return true;
+    }
+    const membership = await this.storeMemberRepository.findOne({
+      where: { storeId, userId },
+    });
+    return membership?.role === StoreMemberRole.DEVELOPER;
+  }
+
+  async assertStoreApiAccess(userId: string, storeId: string): Promise<void> {
+    const trimmed = this.normalizeStoreId(storeId);
+    const isOwner = await this.isStoreOwner(userId, trimmed);
+    const perms = await this.iamService.resolveStorePermissions(userId, trimmed, UserRole.VENDOR);
+    if (!isOwner && !perms.has('vendor.api_keys.manage') && !perms.has('vendor.api_keys.read')) {
+      throw new ForbiddenException({
+        code: 'STORE_API_ACCESS_REQUIRED',
+        message: 'Only store owner, manager, or developer can manage API keys',
+      });
+    }
+  }
+
+  async assertStoreApiAccessIfVendor(
+    role: string | undefined,
+    userId: string,
+    storeId: string,
+  ): Promise<void> {
+    if (this.isFullPlatformAdmin(role) || this.iamService.isAdminPortalRole(role)) {
+      await this.assertStoreExists(storeId);
+      return;
+    }
+    await this.assertStorePermissionForVendorPortal(
+      role,
+      userId,
+      storeId,
+      'vendor.api_keys.manage',
+    );
+  }
+
+  async assertStoreSalesWriteIfVendor(
+    role: string | undefined,
+    userId: string,
+    storeId: string,
+  ): Promise<void> {
+    if (this.isFullPlatformAdmin(role) || this.iamService.isAdminPortalRole(role)) {
+      await this.assertStoreExists(storeId);
+      return;
+    }
+    await this.assertActorStoreAccess(role, userId, storeId, {
+      requireActive: true,
+      action: 'modify store data',
+    });
+    const trimmed = this.normalizeStoreId(storeId);
+    const isOwner = await this.isStoreOwner(userId, trimmed);
+    const perms = await this.iamService.resolveStorePermissions(userId, trimmed, role);
+    if (!isOwner && !perms.has('vendor.orders.write') && !perms.has('vendor.products.write')) {
+      throw new ForbiddenException({
+        code: 'DEVELOPER_READ_ONLY',
+        message: 'Developers have read-only access to products and orders',
+      });
+    }
   }
 
   async assertStoreManager(userId: string, storeId: string): Promise<void> {
@@ -863,6 +992,7 @@ export class StoresService {
       role: StoreMemberRole.OWNER,
     });
     await this.storeMemberRepository.save(member);
+    await this.storeRolesService.seedPresetsForStore(saved.id);
     return this.findOne(saved.id);
   }
 

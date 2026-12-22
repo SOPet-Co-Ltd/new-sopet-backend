@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { AdminInvitationPlatformRole } from '../../database/entities/admin-invitation.entity';
 import { User, UserRole } from '../../database/entities/user.entity';
 import { AdminInvitationService } from './admin-invitation.service';
 import { EmailDeliveryService } from '../email/email-delivery.service';
@@ -17,13 +18,23 @@ export class AdminTeamService {
 
   async listMembers(): Promise<User[]> {
     return this.userRepository.find({
-      where: { role: UserRole.ADMIN },
+      where: { role: In([UserRole.ADMIN, UserRole.ADMIN_STAFF, UserRole.MARKETING]) },
       order: { createdAt: 'ASC' },
     });
   }
 
-  async invite(email: string, invitedBy: string): Promise<AdminInvitation> {
-    const invitation = await this.adminInvitationService.invite(email, invitedBy);
+  async invite(
+    email: string,
+    invitedBy: string,
+    role: AdminInvitationPlatformRole = AdminInvitationPlatformRole.ADMIN,
+    adminRoleId?: string | null,
+  ): Promise<AdminInvitation> {
+    const invitation = await this.adminInvitationService.invite(
+      email,
+      invitedBy,
+      role,
+      adminRoleId,
+    );
     await this.emailDelivery.sendAdminInvite(invitation.email, invitation.token);
     return invitation;
   }
@@ -53,13 +64,25 @@ export class AdminTeamService {
     }
 
     const user = await this.userRepository.findOne({
-      where: { id: userId, role: UserRole.ADMIN },
+      where: { id: userId, role: In([UserRole.ADMIN, UserRole.ADMIN_STAFF, UserRole.MARKETING]) },
     });
     if (!user) {
       throw new NotFoundException({
-        code: 'ADMIN_NOT_FOUND',
-        message: 'Admin user not found',
+        code: 'PLATFORM_STAFF_NOT_FOUND',
+        message: 'Platform staff user not found',
       });
+    }
+
+    if (user.role === UserRole.ADMIN && !isActive) {
+      const ownerCount = await this.userRepository.count({
+        where: { role: UserRole.ADMIN, isActive: true },
+      });
+      if (ownerCount <= 1) {
+        throw new ForbiddenException({
+          code: 'LAST_OWNER',
+          message: 'Cannot deactivate the last platform owner',
+        });
+      }
     }
 
     user.isActive = isActive;

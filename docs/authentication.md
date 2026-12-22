@@ -2,11 +2,13 @@
 
 ## Auth models
 
-| Role     | Login method     | GraphQL mutations                      | Entity                |
-| -------- | ---------------- | -------------------------------------- | --------------------- |
-| Customer | Phone OTP        | `sendCustomerOtp`, `verifyCustomerOtp` | `Customer`            |
-| Vendor   | Email + password | `vendorLogin`                          | `User` (role: vendor) |
-| Admin    | Email + password | `adminLogin`                           | `User` (role: admin)  |
+| Role              | Login method     | GraphQL mutations                      | Entity                                            |
+| ----------------- | ---------------- | -------------------------------------- | ------------------------------------------------- |
+| Customer          | Phone OTP        | `sendCustomerOtp`, `verifyCustomerOtp` | `Customer`                                        |
+| Vendor            | Email + password | `vendorLogin`                          | `User` (role: vendor)                             |
+| Admin             | Email + password | `adminLogin`                           | `User` (role: admin)                              |
+| Marketing         | Email + password | `adminLogin` (shared)                  | `User` (role: marketing)                          |
+| Developer (store) | Email + password | `vendorLogin`                          | `User` (vendor) + `StoreMember` (role: developer) |
 
 All paths issue JWT access + refresh tokens via `auth.service.ts` → `generateTokens()`.
 

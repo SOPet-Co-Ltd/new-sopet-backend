@@ -10,9 +10,12 @@ import { randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import {
   AdminInvitation,
+  AdminInvitationPlatformRole,
   AdminInvitationStatus,
 } from '../../database/entities/admin-invitation.entity';
 import { User, UserRole } from '../../database/entities/user.entity';
+import { AdminRole } from '../../database/entities/admin-role.entity';
+import { ADMIN_PRESET_KEYS } from '../iam/preset-defaults';
 
 @Injectable()
 export class AdminInvitationService {
@@ -21,9 +24,16 @@ export class AdminInvitationService {
     private readonly invitationRepository: Repository<AdminInvitation>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    @InjectRepository(AdminRole)
+    private readonly adminRoleRepository: Repository<AdminRole>,
   ) {}
 
-  async invite(email: string, invitedBy: string): Promise<AdminInvitation> {
+  async invite(
+    email: string,
+    invitedBy: string,
+    role: AdminInvitationPlatformRole = AdminInvitationPlatformRole.ADMIN,
+    adminRoleId?: string | null,
+  ): Promise<AdminInvitation> {
     const normalizedEmail = email.toLowerCase();
 
     const existingUser = await this.userRepository.findOne({
@@ -53,6 +63,8 @@ export class AdminInvitationService {
       email: normalizedEmail,
       token: randomBytes(32).toString('hex'),
       invitedBy,
+      role,
+      adminRoleId: adminRoleId ?? null,
       status: AdminInvitationStatus.PENDING,
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     });
@@ -132,11 +144,27 @@ export class AdminInvitationService {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
+    let platformRole = UserRole.ADMIN;
+    let adminRoleId: string | null = invitation.adminRoleId;
+
+    if (invitation.adminRoleId) {
+      platformRole = UserRole.ADMIN_STAFF;
+    } else if (invitation.role === AdminInvitationPlatformRole.MARKETING) {
+      platformRole = UserRole.ADMIN_STAFF;
+      const marketingRole = await this.adminRoleRepository.findOne({
+        where: { presetKey: ADMIN_PRESET_KEYS.marketing },
+      });
+      adminRoleId = marketingRole?.id ?? null;
+    } else {
+      platformRole = UserRole.ADMIN;
+    }
+
     const user = this.userRepository.create({
       email: invitation.email,
       passwordHash,
       fullName: fullName.trim(),
-      role: UserRole.ADMIN,
+      role: platformRole,
+      adminRoleId,
     });
     const savedUser = await this.userRepository.save(user);
 

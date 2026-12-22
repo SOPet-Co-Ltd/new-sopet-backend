@@ -47,6 +47,7 @@ describe('ProductsService', () => {
   };
   let storesService: {
     assertActorStoreAccess: jest.Mock;
+    assertStoreSalesWriteIfVendor: jest.Mock;
     userHasStoreAccess: jest.Mock;
     resolveDefaultStoreId: jest.Mock;
     isStoreSuspended: jest.Mock;
@@ -148,6 +149,7 @@ describe('ProductsService', () => {
       resolveDefaultStoreId: jest.fn(() => Promise.resolve('store-1')),
       isStoreSuspended: jest.fn(() => Promise.resolve(false)),
       assertActorStoreAccess: jest.fn(),
+      assertStoreSalesWriteIfVendor: jest.fn().mockResolvedValue(undefined),
     };
     storesService.assertActorStoreAccess.mockImplementation(
       async (
@@ -297,6 +299,11 @@ describe('ProductsService', () => {
     );
 
     expect(result.name).toBe('Admin edit while suspended');
+    expect(storesService.assertStoreSalesWriteIfVendor).toHaveBeenCalledWith(
+      'admin',
+      'admin-1',
+      'store-1',
+    );
     expect(storesService.assertActorStoreAccess).toHaveBeenCalledWith(
       'admin',
       'admin-1',

@@ -1,6 +1,6 @@
 import { Args, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { Public, CurrentUser, Roles } from '../../common/decorators';
+import { Public, CurrentUser, Roles, RequireAdminPermission } from '../../common/decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { MarketingEmailService } from './marketing-email.service';
@@ -110,14 +110,16 @@ export class MarketingEmailResolver {
 
   @Query(() => MarketingEmailOverviewType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async marketingEmailOverview(): Promise<MarketingEmailOverviewType> {
     return this.marketingService.getOverview();
   }
 
   @Query(() => MarketingEmailCampaignConnection)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async marketingEmailCampaigns(
     @Args('page', { type: () => Int, defaultValue: 1 }) page: number,
     @Args('limit', { type: () => Int, defaultValue: 20 }) limit: number,
@@ -129,7 +131,8 @@ export class MarketingEmailResolver {
 
   @Query(() => MarketingEmailCampaignType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async marketingEmailCampaign(@Args('id') id: string): Promise<MarketingEmailCampaignType> {
     const campaign = await this.marketingService.getCampaign(id);
     return mapCampaign(campaign, this.audienceService, true);
@@ -137,7 +140,8 @@ export class MarketingEmailResolver {
 
   @Mutation(() => MarketingEmailCampaignType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async createMarketingEmailCampaign(
     @CurrentUser('id') adminUserId: string,
     @Args('input') input: CreateMarketingEmailCampaignInput,
@@ -148,7 +152,8 @@ export class MarketingEmailResolver {
 
   @Mutation(() => MarketingEmailCampaignType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async updateMarketingEmailCampaign(
     @Args('id') id: string,
     @Args('input') input: UpdateMarketingEmailCampaignInput,
@@ -159,7 +164,8 @@ export class MarketingEmailResolver {
 
   @Mutation(() => MarketingEmailCampaignType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async sendMarketingEmailCampaign(@Args('id') id: string): Promise<MarketingEmailCampaignType> {
     const campaign = await this.marketingService.sendCampaignNow(id);
     return mapCampaign(campaign, this.audienceService, false);
@@ -167,14 +173,16 @@ export class MarketingEmailResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async deleteMarketingEmailCampaign(@Args('id') id: string): Promise<boolean> {
     return this.marketingService.deleteCampaign(id);
   }
 
   @Query(() => MarketingAudiencePreviewType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async previewMarketingEmailAudience(
     @Args('input') input: PreviewMarketingAudienceInput,
     @Args('page', { type: () => Int, defaultValue: 1 }) page: number,
@@ -215,7 +223,8 @@ export class MarketingEmailResolver {
 
   @Query(() => [MarketingEmailTemplateType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async marketingEmailTemplates(): Promise<MarketingEmailTemplateType[]> {
     const items = await this.marketingService.listTemplates();
     return items.map(mapTemplate);
@@ -223,7 +232,8 @@ export class MarketingEmailResolver {
 
   @Mutation(() => MarketingEmailTemplateType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async createMarketingEmailTemplate(
     @Args('input') input: CreateMarketingEmailTemplateInput,
   ): Promise<MarketingEmailTemplateType> {
@@ -233,7 +243,8 @@ export class MarketingEmailResolver {
 
   @Mutation(() => MarketingEmailTemplateType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async updateMarketingEmailTemplate(
     @Args('id') id: string,
     @Args('input') input: UpdateMarketingEmailTemplateInput,
@@ -244,14 +255,16 @@ export class MarketingEmailResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async deleteMarketingEmailTemplate(@Args('id') id: string): Promise<boolean> {
     return this.marketingService.deleteTemplate(id);
   }
 
   @Mutation(() => MarketingEmailCampaignType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async createMarketingCampaignFromTemplate(
     @CurrentUser('id') adminUserId: string,
     @Args('templateId') templateId: string,
@@ -265,7 +278,8 @@ export class MarketingEmailResolver {
 
   @Query(() => [MarketingEmailSegmentType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async marketingEmailSegments(): Promise<MarketingEmailSegmentType[]> {
     const items = await this.marketingService.listSegments();
     return items.map(mapSegment);
@@ -273,7 +287,8 @@ export class MarketingEmailResolver {
 
   @Query(() => MarketingEmailSegmentType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async marketingEmailSegment(@Args('id') id: string): Promise<MarketingEmailSegmentType> {
     const segment = await this.marketingService.getSegment(id);
     return mapSegment(segment);
@@ -281,7 +296,8 @@ export class MarketingEmailResolver {
 
   @Query(() => MarketingEmailTemplateType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async marketingEmailTemplate(@Args('id') id: string): Promise<MarketingEmailTemplateType> {
     const template = await this.marketingService.getTemplate(id);
     return mapTemplate(template);
@@ -289,7 +305,8 @@ export class MarketingEmailResolver {
 
   @Mutation(() => MarketingEmailSegmentType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async createMarketingEmailSegment(
     @Args('input') input: CreateMarketingEmailSegmentInput,
   ): Promise<MarketingEmailSegmentType> {
@@ -299,7 +316,8 @@ export class MarketingEmailResolver {
 
   @Mutation(() => MarketingEmailSegmentType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async updateMarketingEmailSegment(
     @Args('id') id: string,
     @Args('input') input: UpdateMarketingEmailSegmentInput,
@@ -310,14 +328,16 @@ export class MarketingEmailResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async deleteMarketingEmailSegment(@Args('id') id: string): Promise<boolean> {
     return this.marketingService.deleteSegment(id);
   }
 
   @Query(() => MarketingCampaignStatsType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async marketingEmailCampaignStats(
     @Args('campaignId') campaignId: string,
   ): Promise<MarketingCampaignStatsType> {
@@ -326,7 +346,8 @@ export class MarketingEmailResolver {
 
   @Query(() => MarketingEmailDeliveryConnection)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async marketingEmailCampaignDeliveries(
     @Args('campaignId') campaignId: string,
     @Args('page', { type: () => Int, defaultValue: 1 }) page: number,
@@ -355,7 +376,8 @@ export class MarketingEmailResolver {
 
   @Query(() => [MarketingEmailAutomationType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.read')
   async marketingEmailAutomations(): Promise<MarketingEmailAutomationType[]> {
     const items = await this.automationService.listAutomations();
     return items.map((a) => ({
@@ -371,7 +393,8 @@ export class MarketingEmailResolver {
 
   @Mutation(() => MarketingEmailAutomationType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.marketing_email.write')
   async updateMarketingEmailAutomation(
     @Args('key', { type: () => MarketingAutomationKey }) key: MarketingAutomationKey,
     @Args('input') input: UpdateMarketingEmailAutomationInput,
