@@ -197,6 +197,9 @@ export class ProductVariantType {
   @Field()
   sku!: string;
 
+  @Field(() => String, { nullable: true })
+  barcode?: string | null;
+
   @Field(() => Float)
   price!: number;
 

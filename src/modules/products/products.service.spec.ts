@@ -1334,6 +1334,123 @@ describe('ProductsService', () => {
       expect(productRepository.save).not.toHaveBeenCalled();
     });
 
+    it('updateVariantStockPriceForPublicApi sets barcode without stock or price', async () => {
+      const variant = {
+        id: 'var-1',
+        productId: 'prod-1',
+        sku: 'SKU-1',
+        stockQuantity: 5,
+        priceAdjustment: 0,
+        barcode: null,
+        product: { storeId: 'store-1', basePrice: 499 },
+      };
+      variantRepository.findOne.mockResolvedValue(variant);
+      variantRepository.save.mockImplementation((v: Record<string, unknown>) => Promise.resolve(v));
+
+      const result = await service.updateVariantStockPriceForPublicApi('store-1', 'user-1', {
+        variantId: 'var-1',
+        barcode: ' 8850123456789 ',
+      });
+
+      expect(result.barcode).toBe('8850123456789');
+    });
+
+    it('updateVariantStockPriceForPublicApi clears barcode when empty string sent', async () => {
+      const variant = {
+        id: 'var-1',
+        productId: 'prod-1',
+        sku: 'SKU-1',
+        stockQuantity: 5,
+        priceAdjustment: 0,
+        barcode: 'OLD',
+        product: { storeId: 'store-1', basePrice: 499 },
+      };
+      variantRepository.findOne.mockResolvedValue(variant);
+      variantRepository.save.mockImplementation((v: Record<string, unknown>) => Promise.resolve(v));
+
+      const result = await service.updateVariantStockPriceForPublicApi('store-1', 'user-1', {
+        variantId: 'var-1',
+        barcode: '   ',
+      });
+
+      expect(result.barcode).toBeNull();
+    });
+
+    it('updateVariantStockPriceForPublicApi rejects barcode longer than 64 chars', async () => {
+      variantRepository.findOne.mockResolvedValue({
+        id: 'var-1',
+        productId: 'prod-1',
+        sku: 'SKU-1',
+        product: { storeId: 'store-1', basePrice: 100 },
+      });
+
+      await expect(
+        service.updateVariantStockPriceForPublicApi('store-1', 'user-1', {
+          variantId: 'var-1',
+          barcode: 'x'.repeat(65),
+        }),
+      ).rejects.toMatchObject({ response: { code: 'BARCODE_TOO_LONG' } });
+    });
+
+    it('updateVariantStockPriceForPublicApi sets compareAtPrice without stock or price', async () => {
+      const variant = {
+        id: 'var-1',
+        productId: 'prod-1',
+        sku: 'SKU-1',
+        stockQuantity: 5,
+        priceAdjustment: 0,
+        compareAtPrice: null,
+        product: { storeId: 'store-1', basePrice: 499 },
+      };
+      variantRepository.findOne.mockResolvedValue(variant);
+      variantRepository.save.mockImplementation((v: Record<string, unknown>) => Promise.resolve(v));
+
+      const result = await service.updateVariantStockPriceForPublicApi('store-1', 'user-1', {
+        variantId: 'var-1',
+        compareAtPrice: 599,
+      });
+
+      expect(result.compareAtPrice).toBe(599);
+    });
+
+    it('updateVariantStockPriceForPublicApi clears compareAtPrice when null sent', async () => {
+      const variant = {
+        id: 'var-1',
+        productId: 'prod-1',
+        sku: 'SKU-1',
+        stockQuantity: 5,
+        priceAdjustment: 0,
+        compareAtPrice: 699,
+        product: { storeId: 'store-1', basePrice: 499 },
+      };
+      variantRepository.findOne.mockResolvedValue(variant);
+      variantRepository.save.mockImplementation((v: Record<string, unknown>) => Promise.resolve(v));
+
+      const result = await service.updateVariantStockPriceForPublicApi('store-1', 'user-1', {
+        variantId: 'var-1',
+        compareAtPrice: null,
+      });
+
+      expect(result.compareAtPrice).toBeNull();
+    });
+
+    it('updateProductForPublicApi updates product-level compareAtPrice', async () => {
+      productRepository.findOne.mockResolvedValue({
+        ...product,
+        storeId: 'store-1',
+        status: ProductStatus.DRAFT,
+        variants: [],
+      });
+
+      await service.updateProductForPublicApi('prod-1', 'store-1', 'user-1', {
+        compareAtPrice: 799,
+      });
+
+      expect(productRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ compareAtPrice: 799 }),
+      );
+    });
+
     it('updateVariantStockPriceForPublicApi sets stock and absolute price', async () => {
       const variant = {
         id: 'var-1',
@@ -1517,6 +1634,42 @@ describe('ProductsService', () => {
 
       expect(variantRepository.softDelete).toHaveBeenCalledWith('var-remove');
       expect(variantRepository.softDelete).toHaveBeenCalledTimes(1);
+    });
+
+    it('syncVariants persists optional barcode and allows duplicate barcodes across variants', async () => {
+      const sharedBarcode = '8850999888777';
+      keepOnlyPayload[0] = {
+        ...keepOnlyPayload[0],
+        barcode: sharedBarcode,
+        price: 100,
+      };
+      removeVariant.barcode = sharedBarcode;
+
+      await service.syncVariants('prod-1', 'user-1', [
+        {
+          id: keepVariant.id,
+          sku: keepVariant.sku,
+          stockQuantity: 5,
+          price: 100,
+          barcode: sharedBarcode,
+          attributes: { Size: '1kg' },
+        },
+        {
+          id: removeVariant.id,
+          sku: removeVariant.sku,
+          stockQuantity: 3,
+          price: 120,
+          barcode: sharedBarcode,
+          attributes: { Size: '2kg' },
+        },
+      ]);
+
+      expect(variantRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'var-keep', barcode: sharedBarcode }),
+      );
+      expect(variantRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'var-remove', barcode: sharedBarcode }),
+      );
     });
 
     it('syncVariants with absolute prices below old basePrice recomputes base and adjustments', async () => {
@@ -2000,6 +2153,38 @@ describe('ProductsService', () => {
       // products from the public API are always forced to draft
       expect(savedProduct.status).toBe(ProductStatus.DRAFT);
       expect(variantRepository.save).toHaveBeenCalledTimes(2);
+    });
+
+    it('persists product and variant compareAtPrice on public create', async () => {
+      productRepository.findOne.mockImplementation((opts: { where?: { id?: string } }) => {
+        if (opts.where?.id) {
+          return Promise.resolve({ id: 'prod-1', storeId: 'store-1', variants: [] });
+        }
+        return Promise.resolve(null);
+      });
+      variantRepository.findOne.mockResolvedValue(null);
+
+      await service.createWithVariants('user-1', 'store-1', {
+        name: 'Cat Food',
+        compareAtPrice: 699,
+        variants: [{ name: 'Flavour', values: ['Chicken'] }],
+        variantItems: [
+          {
+            sku: 'CHK',
+            stock: 10,
+            price: 499,
+            compareAtPrice: 599,
+            options: { Flavour: 'Chicken' },
+          },
+        ],
+      });
+
+      const savedProductCall = productRepository.save.mock.calls[0] as
+        [Record<string, unknown>] | undefined;
+      expect(savedProductCall?.[0]).toMatchObject({ compareAtPrice: 699 });
+      expect(variantRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ compareAtPrice: 599 }),
+      );
     });
 
     it('imports images before create and stores only storage URLs', async () => {

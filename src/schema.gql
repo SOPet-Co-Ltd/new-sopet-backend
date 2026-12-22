@@ -668,6 +668,7 @@ input CreateProductInput {
 input CreateProductVariantInput {
   """JSON object of variant attributes (e.g. {"size":"M","color":"Red"})"""
   attributes: String
+  barcode: String
   compareAtPrice: Float
   name: String!
   priceModifier: Float
@@ -1800,6 +1801,7 @@ type ProductVariantSyncImpactType {
 }
 
 type ProductVariantType {
+  barcode: String
   compareAtPrice: Float
   id: String!
   optionsJson: String
@@ -2545,6 +2547,7 @@ input SwitchStoreInput {
 input SyncProductVariantItemInput {
   """JSON object of variant options (e.g. {"color":"red","size":"M"})"""
   attributes: String!
+  barcode: String
   compareAtPrice: Float
   id: String
   price: Float
@@ -2790,6 +2793,7 @@ input UpdateProductInput {
 input UpdateProductVariantInput {
   """JSON object of variant attributes (e.g. {"size":"M","color":"Red"})"""
   attributes: String
+  barcode: String
   compareAtPrice: Float
   name: String
   priceModifier: Float
