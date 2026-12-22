@@ -24,6 +24,12 @@ export class CreateProductVariantInput {
   @Length(1, 100)
   sku!: string;
 
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  barcode?: string | null;
+
   @Field(() => Float, { nullable: true })
   @IsOptional()
   @IsNumber()
@@ -63,6 +69,12 @@ export class UpdateProductVariantInput {
   @IsString()
   @Length(1, 100)
   sku?: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  barcode?: string | null;
 
   @Field(() => Float, { nullable: true })
   @IsOptional()
@@ -148,6 +160,12 @@ export class SyncProductVariantItemInput {
   @IsString()
   @Length(1, 100)
   sku!: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  barcode?: string | null;
 
   @Field(() => Int)
   @IsNumber()

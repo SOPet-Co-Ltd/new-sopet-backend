@@ -11,6 +11,7 @@ import {
   Length,
   Matches,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { PUBLIC_API_MAX_PRODUCT_IMAGES } from '../../storage/upload.rules';
@@ -117,6 +118,18 @@ export class UpdatePublicProductDto {
   @ArrayMaxSize(PUBLIC_API_MAX_PRODUCT_IMAGES)
   @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { each: true })
   images?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Product-level original / compare-at price in THB; send null to clear',
+    example: 599,
+    minimum: 0,
+    nullable: true,
+  })
+  @IsOptional()
+  @ValidateIf((_obj, value) => value !== null)
+  @IsNumber()
+  @Min(0)
+  compareAtPrice?: number | null;
 }
 
 export class UpdatePublicVariantDto {
@@ -139,4 +152,26 @@ export class UpdatePublicVariantDto {
   @IsNumber()
   @Min(0)
   price?: number;
+
+  @ApiPropertyOptional({
+    description: 'Optional product barcode (บาร์โค้ดสินค้า); send empty string to clear',
+    example: '8851234567890',
+    maxLength: 64,
+  })
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  barcode?: string;
+
+  @ApiPropertyOptional({
+    description: 'Original / compare-at price in THB for this SKU; send null to clear',
+    example: 599,
+    minimum: 0,
+    nullable: true,
+  })
+  @IsOptional()
+  @ValidateIf((_obj, value) => value !== null)
+  @IsNumber()
+  @Min(0)
+  compareAtPrice?: number | null;
 }

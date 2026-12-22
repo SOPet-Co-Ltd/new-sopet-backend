@@ -25,6 +25,16 @@ export class CreateVariantDto {
   sku!: string;
 
   @ApiPropertyOptional({
+    description: 'Optional product barcode (not required to be unique)',
+    example: '8851234567890',
+    maxLength: 64,
+  })
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  barcode?: string | null;
+
+  @ApiPropertyOptional({
     description: 'Amount added to (or subtracted from) the base price (THB)',
     example: 50,
     minimum: 0,
@@ -86,6 +96,16 @@ export class UpdateVariantDto {
   @IsString()
   @Length(1, 100)
   sku?: string;
+
+  @ApiPropertyOptional({
+    description: 'Optional product barcode (not required to be unique)',
+    example: '8851234567890',
+    maxLength: 64,
+  })
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  barcode?: string | null;
 
   @ApiPropertyOptional({
     description: 'Amount added to (or subtracted from) the base price (THB)',

@@ -292,6 +292,7 @@ export function mapVariant(variant: ProductVariant, basePrice = 0): ProductVaria
   const mapped: ProductVariantType = {
     id: variant.id,
     sku: variant.sku,
+    barcode: variant.barcode ?? null,
     price: Number(basePrice) + Number(variant.priceAdjustment ?? 0),
     compareAtPrice: variant.compareAtPrice != null ? Number(variant.compareAtPrice) : null,
     stockQuantity: variant.stockQuantity,
