@@ -12,6 +12,7 @@ export const UPLOAD_FOLDERS = [
   'categories',
   'pet-types',
   'login-images',
+  'blog',
 ] as const;
 export type UploadFolder = (typeof UPLOAD_FOLDERS)[number];
 

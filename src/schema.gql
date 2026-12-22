@@ -388,6 +388,29 @@ type BatchPublishProductsResultType {
   publishedIds: [String!]!
 }
 
+type BlogPostConnection {
+  items: [BlogPostType!]!
+  pagination: PaginationMeta!
+}
+
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
+}
+
+type BlogPostType {
+  bodyMarkdown: String!
+  coverImageUrl: String
+  createdAt: DateTime!
+  excerpt: String!
+  id: String!
+  publishedAt: DateTime
+  slug: String!
+  status: BlogPostStatus!
+  title: String!
+  updatedAt: DateTime!
+}
+
 type BrandType {
   approvalStatus: String!
   createdAt: DateTime!
@@ -458,6 +481,15 @@ input CreateAddressInput {
   recipientName: String!
   recipientPhone: String!
   tumbon: String
+}
+
+input CreateBlogPostInput {
+  bodyMarkdown: String!
+  coverImageUrl: String
+  excerpt: String!
+  slug: String
+  status: BlogPostStatus
+  title: String!
 }
 
 input CreateBrandInput {
@@ -1077,6 +1109,7 @@ type Mutation {
   confirmGuestOrderDelivered(input: ConfirmOrderDeliveredInput!): OrderType!
   confirmOrderDelivered(input: ConfirmOrderDeliveredInput!): OrderType!
   createAddress(input: CreateAddressInput!): SavedAddressType!
+  createBlogPost(input: CreateBlogPostInput!): BlogPostType!
   createBrand(input: CreateBrandInput!): BrandType!
   createCategory(input: CreateCategoryInput!): CategoryType!
   createCustomerAddressAsAdmin(customerId: String!, input: CreateAddressInput!): SavedAddressType!
@@ -1107,6 +1140,7 @@ type Mutation {
   createTag(input: CreateTagInput!): TagType!
   declineStoreInvitation(token: String!): Boolean!
   deleteAddress(id: String!): Boolean!
+  deleteBlogPost(id: ID!): Boolean!
   deleteBrand(input: DeleteTaxonomyInput!): DeleteTaxonomyResultType!
   deleteCategory(input: DeleteTaxonomyInput!): DeleteTaxonomyResultType!
   deleteCustomerAddressAsAdmin(customerId: String!, id: String!): Boolean!
@@ -1195,6 +1229,7 @@ type Mutation {
   unsubscribeMarketingEmail(token: String!): Boolean!
   updateAddress(id: String!, input: UpdateAddressInput!): SavedAddressType!
   updateBankTransferDetails(input: UpdateBankTransferDetailsInput!): BankTransferSettingsType!
+  updateBlogPost(id: ID!, input: UpdateBlogPostInput!): BlogPostType!
   updateBrand(input: UpdateBrandInput!): BrandType!
   updateCartItem(input: UpdateCartItemInput!): CartType!
   updateCategory(input: UpdateCategoryInput!): CategoryType!
@@ -1780,6 +1815,8 @@ type Query {
   activeStorePromotions(storeId: String!): [PromotionType!]!
   addresses: [SavedAddressType!]!
   adminAuditLogs(filter: AdminAuditLogFilterInput, limit: Int! = 20, page: Int! = 1): AdminAuditLogConnection!
+  adminBlogPost(id: ID!): BlogPostType
+  adminBlogPosts: [BlogPostType!]!
   adminCustomer(id: String!): AdminCustomerType!
   adminCustomerAddresses(customerId: String!): [SavedAddressType!]!
   adminCustomerDetail(id: String!): AdminCustomerDetailType!
@@ -1807,6 +1844,8 @@ type Query {
   approvedTags: [TagType!]!
   bankTransferDetails: BankTransferDetailsType
   bankTransferSettings: BankTransferSettingsType!
+  blogPostBySlug(slug: String!): BlogPostType
+  blogPosts(limit: Int = 12, page: Int = 1): BlogPostConnection!
   brandDeleteImpact(brandId: String!): TaxonomyDeleteImpactType!
   cardTransportPublicKey: String!
   cart(sessionId: String): CartType!
@@ -2524,6 +2563,15 @@ input UpdateBankTransferDetailsInput {
   bankName: String!
   branchName: String
   enabled: Boolean!
+}
+
+input UpdateBlogPostInput {
+  bodyMarkdown: String
+  coverImageUrl: String
+  excerpt: String
+  slug: String
+  status: BlogPostStatus
+  title: String
 }
 
 input UpdateBrandInput {

@@ -67,3 +67,4 @@ export {
   VENDOR_WEBHOOK_EVENTS,
   type VendorWebhookEvent,
 } from './store-webhook.entity';
+export { BlogPost, BlogPostStatus } from './blog-post.entity';

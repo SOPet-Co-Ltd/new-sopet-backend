@@ -93,6 +93,11 @@ export const AuditAction = {
   STORE_REACTIVATION_REJECTED: 'store.reactivation_rejected',
   API_KEY_CREATED: 'api_key.created',
   API_KEY_REVOKED: 'api_key.revoked',
+  BLOG_POST_CREATED: 'blog.post.created',
+  BLOG_POST_UPDATED: 'blog.post.updated',
+  BLOG_POST_DELETED: 'blog.post.deleted',
+  BLOG_POST_PUBLISHED: 'blog.post.published',
+  BLOG_POST_UNPUBLISHED: 'blog.post.unpublished',
 } as const;
 
 export type AuditActionValue = (typeof AuditAction)[keyof typeof AuditAction];
@@ -115,6 +120,7 @@ export const AuditResourceType = {
   SHIPPING_PROVIDER: 'shipping_provider',
   REACTIVATION_REQUEST: 'reactivation_request',
   API_KEY: 'api_key',
+  BLOG: 'blog',
 } as const;
 
 export type AuditResourceTypeValue = (typeof AuditResourceType)[keyof typeof AuditResourceType];
