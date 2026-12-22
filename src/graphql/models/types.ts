@@ -197,6 +197,9 @@ export class ProductVariantType {
   @Field()
   sku!: string;
 
+  @Field(() => String, { nullable: true })
+  barcode?: string | null;
+
   @Field(() => Float)
   price!: number;
 
@@ -1832,6 +1835,9 @@ export class AdminTeamMemberType {
   isActive!: boolean;
 
   @Field()
+  role!: string;
+
+  @Field()
   createdAt!: Date;
 }
 
@@ -1845,6 +1851,9 @@ export class AdminInvitationType {
 
   @Field()
   status!: string;
+
+  @Field()
+  role!: string;
 
   @Field()
   expiresAt!: string;

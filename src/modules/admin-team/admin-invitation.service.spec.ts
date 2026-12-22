@@ -1,6 +1,9 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { AdminInvitationService } from './admin-invitation.service';
-import { AdminInvitationStatus } from '../../database/entities/admin-invitation.entity';
+import {
+  AdminInvitationPlatformRole,
+  AdminInvitationStatus,
+} from '../../database/entities/admin-invitation.entity';
 import { UserRole } from '../../database/entities/user.entity';
 
 describe('AdminInvitationService', () => {
@@ -15,6 +18,9 @@ describe('AdminInvitationService', () => {
     findOne: jest.Mock;
     create: jest.Mock;
     save: jest.Mock;
+  };
+  let adminRoleRepository: {
+    findOne: jest.Mock;
   };
 
   const pendingInvitation = {
@@ -38,8 +44,15 @@ describe('AdminInvitationService', () => {
       create: jest.fn((data) => data),
       save: jest.fn(async (data) => ({ id: 'user-1', ...data })),
     };
+    adminRoleRepository = {
+      findOne: jest.fn().mockResolvedValue({ id: 'marketing-role-id' }),
+    };
 
-    service = new AdminInvitationService(invitationRepository as never, userRepository as never);
+    service = new AdminInvitationService(
+      invitationRepository as never,
+      userRepository as never,
+      adminRoleRepository as never,
+    );
   });
 
   describe('invite', () => {
@@ -85,6 +98,22 @@ describe('AdminInvitationService', () => {
       );
       expect(invitationRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: AdminInvitationStatus.ACCEPTED }),
+      );
+    });
+
+    it('creates admin_staff with marketing preset when the invitation targets marketing', async () => {
+      invitationRepository.findOne.mockResolvedValue({
+        ...pendingInvitation,
+        role: AdminInvitationPlatformRole.MARKETING,
+      });
+
+      await service.accept('valid-token', 'Password123', 'Marketing User');
+
+      expect(userRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          role: UserRole.ADMIN_STAFF,
+          adminRoleId: 'marketing-role-id',
+        }),
       );
     });
 

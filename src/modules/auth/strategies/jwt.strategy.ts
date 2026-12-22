@@ -37,7 +37,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       if (!customer || (customer.tokenVersion ?? 0) !== tokenVersion) {
         throw new UnauthorizedException('Invalid or revoked token');
       }
-    } else if (payload.role === 'admin' || payload.role === 'vendor') {
+    } else if (
+      payload.role === 'admin' ||
+      payload.role === 'admin_staff' ||
+      payload.role === 'marketing' ||
+      payload.role === 'vendor'
+    ) {
       const user = await this.userRepository.findOne({
         where: { id: payload.sub },
         select: ['id', 'tokenVersion'],

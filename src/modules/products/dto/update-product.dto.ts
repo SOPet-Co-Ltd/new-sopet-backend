@@ -40,7 +40,7 @@ export class UpdateProductDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
-  compareAtPrice?: number;
+  compareAtPrice?: number | null;
 
   @ApiPropertyOptional({
     description: 'Publication status of the product',

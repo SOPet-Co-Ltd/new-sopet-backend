@@ -153,6 +153,7 @@ describe('OrdersResolver mapOrder extensions', () => {
     storesService = {
       assertStoreAccess: jest.fn().mockResolvedValue(undefined),
       assertStoreAccessIfVendor: jest.fn().mockResolvedValue(undefined),
+      assertStoreSalesWriteIfVendor: jest.fn().mockResolvedValue(undefined),
       resolveActorStoreId: jest
         .fn()
         .mockImplementation(
@@ -519,13 +520,13 @@ describe('OrdersResolver mapOrder extensions', () => {
     it('adminOrders is admin-only', () => {
       const method = Object.getOwnPropertyDescriptor(OrdersResolver.prototype, 'adminOrders')
         ?.value as ((...args: unknown[]) => unknown) | undefined;
-      expect(Reflect.getMetadata(ROLES_KEY, method!)).toEqual(['admin']);
+      expect(Reflect.getMetadata(ROLES_KEY, method!)).toEqual(['admin', 'admin_staff']);
     });
 
     it('adminOrder is admin-only', () => {
       const method = Object.getOwnPropertyDescriptor(OrdersResolver.prototype, 'adminOrder')
         ?.value as ((...args: unknown[]) => unknown) | undefined;
-      expect(Reflect.getMetadata(ROLES_KEY, method!)).toEqual(['admin']);
+      expect(Reflect.getMetadata(ROLES_KEY, method!)).toEqual(['admin', 'admin_staff']);
     });
 
     it('adminOrders maps list with stores and registered customer', async () => {

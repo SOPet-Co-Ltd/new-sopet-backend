@@ -13,7 +13,7 @@ export class NotificationsResolver {
 
   @Query(() => [NotificationType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin', 'customer')
+  @Roles('vendor', 'admin', 'admin_staff', 'customer')
   async notifications(
     @CurrentUser('id') userId: string,
     @Args('unreadOnly', { nullable: true }) unreadOnly?: boolean,
@@ -26,14 +26,14 @@ export class NotificationsResolver {
 
   @Query(() => Int)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin', 'customer')
+  @Roles('vendor', 'admin', 'admin_staff', 'customer')
   async unreadNotificationsCount(@CurrentUser('id') userId: string): Promise<number> {
     return this.notificationsService.countUnread(userId);
   }
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin', 'customer')
+  @Roles('vendor', 'admin', 'admin_staff', 'customer')
   async markNotificationRead(
     @CurrentUser('id') userId: string,
     @Args('id') id: string,
@@ -43,7 +43,7 @@ export class NotificationsResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin', 'customer')
+  @Roles('vendor', 'admin', 'admin_staff', 'customer')
   async markAllNotificationsRead(@CurrentUser('id') userId: string): Promise<boolean> {
     return this.notificationsService.markAllAsRead(userId);
   }

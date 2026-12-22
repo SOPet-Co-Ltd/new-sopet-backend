@@ -15,6 +15,10 @@ import { AdminLog } from './admin-log.entity';
 
 export enum UserRole {
   ADMIN = 'admin',
+  /** Platform owner-equivalent staff with assigned admin_roles */
+  ADMIN_STAFF = 'admin_staff',
+  /** @deprecated Migrated to admin_staff — enum kept for DB rollback */
+  MARKETING = 'marketing',
   VENDOR = 'vendor',
   CUSTOMER = 'customer',
 }
@@ -63,6 +67,9 @@ export class User {
   /** Bumped on password change/reset to revoke outstanding JWTs (SOPET-M-01). */
   @Column({ name: 'token_version', type: 'int', default: 0 })
   tokenVersion!: number;
+
+  @Column({ name: 'admin_role_id', type: 'uuid', nullable: true })
+  adminRoleId!: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt!: Date;

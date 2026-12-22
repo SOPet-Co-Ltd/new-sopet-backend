@@ -682,6 +682,7 @@ export class ProductsResolver {
       {
         name: input.name,
         sku: input.sku,
+        barcode: input.barcode,
         priceModifier: input.priceModifier,
         compareAtPrice: input.compareAtPrice,
         stockQuantity: input.stockQuantity,
@@ -708,6 +709,7 @@ export class ProductsResolver {
       {
         name: input.name,
         sku: input.sku,
+        barcode: input.barcode,
         priceModifier: input.priceModifier,
         compareAtPrice: input.compareAtPrice,
         stockQuantity: input.stockQuantity,
@@ -750,6 +752,7 @@ export class ProductsResolver {
         price: variant.price,
         priceModifier: variant.priceModifier,
         compareAtPrice: variant.compareAtPrice,
+        barcode: variant.barcode,
         attributes: parseVariantAttributes(variant.attributes) ?? {},
       })),
       role,
@@ -777,6 +780,7 @@ export class ProductsResolver {
         price: variant.price,
         priceModifier: variant.priceModifier,
         compareAtPrice: variant.compareAtPrice,
+        barcode: variant.barcode,
         attributes: parseVariantAttributes(variant.attributes) ?? {},
       })),
       role,

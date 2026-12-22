@@ -22,7 +22,7 @@ import {
 } from '../../graphql/models/types';
 import { mapProduct } from '../../graphql/models/mappers';
 import { mapOrder, mapOrderTracking } from './order.mapper';
-import { CurrentUser, Public, Roles } from '../../common/decorators';
+import { CurrentUser, Public, RequireAdminPermission, Roles } from '../../common/decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
@@ -247,7 +247,8 @@ export class OrdersResolver {
 
   @Query(() => AdminOrderConnection)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.orders.read')
   async adminOrders(
     @Args('page', { type: () => Int, nullable: true, defaultValue: 1 }) page?: number,
     @Args('limit', { type: () => Int, nullable: true, defaultValue: 20 }) limit?: number,
@@ -282,7 +283,8 @@ export class OrdersResolver {
 
   @Query(() => AdminOrder)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.orders.read')
   async adminOrder(@Args('id') id: string): Promise<AdminOrder> {
     const record = await this.ordersService.findOneForAdmin(id);
     return mapAdminOrder(record, this.getBeamLighthouseBaseUrl(), this.getBeamMerchantId());
@@ -290,7 +292,8 @@ export class OrdersResolver {
 
   @Query(() => OrderConnection)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.bank_transfers.read')
   async pendingBankTransferOrders(
     @Args('page', { type: () => Int, nullable: true, defaultValue: 1 }) page?: number,
     @Args('limit', { type: () => Int, nullable: true, defaultValue: 20 }) limit?: number,
@@ -304,7 +307,8 @@ export class OrdersResolver {
 
   @Mutation(() => OrderType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.bank_transfers.confirm')
   async confirmBankTransferPaid(
     @Args('orderId') orderId: string,
     @CurrentUser('id') userId: string,
@@ -451,6 +455,7 @@ export class OrdersResolver {
       jwtStoreId,
       argsStoreId,
     );
+    await this.storesService.assertStoreSalesWriteIfVendor(role, userId, storeId);
     const updated = await this.orderFulfillmentService.markVendorOrderPaid(
       userId,
       storeId,
@@ -475,6 +480,7 @@ export class OrdersResolver {
       jwtStoreId,
       argsStoreId,
     );
+    await this.storesService.assertStoreSalesWriteIfVendor(role, userId, storeId);
     const updated = await this.orderFulfillmentService.acknowledgeVendorOrder(
       userId,
       storeId,
@@ -499,6 +505,7 @@ export class OrdersResolver {
       jwtStoreId,
       argsStoreId,
     );
+    await this.storesService.assertStoreSalesWriteIfVendor(role, userId, storeId);
     const updated = await this.orderFulfillmentService.shipVendorOrder(
       userId,
       storeId,
@@ -560,6 +567,7 @@ export class OrdersResolver {
       jwtStoreId,
       argsStoreId,
     );
+    await this.storesService.assertStoreSalesWriteIfVendor(role, userId, storeId);
     const updated = await this.orderFulfillmentService.cancelVendorOrder(userId, storeId, orderId);
     return mapOrder(updated, storeId);
   }

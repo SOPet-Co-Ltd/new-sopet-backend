@@ -11,7 +11,7 @@ import {
   TopStoreType,
   StoreCustomerSummaryType,
 } from '../../graphql/models/types';
-import { CurrentUser, Roles } from '../../common/decorators';
+import { CurrentUser, RequireAdminPermission, Roles } from '../../common/decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { StoresService } from '../stores/stores.service';
@@ -25,7 +25,7 @@ export class AnalyticsResolver {
 
   @Query(() => StoreAnalyticsType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin')
+  @Roles('vendor', 'admin', 'admin_staff')
   async storeAnalytics(
     @Args('storeId') storeId: string,
     @CurrentUser('id') userId: string,
@@ -39,16 +39,15 @@ export class AnalyticsResolver {
         message: 'Store ID is required',
       });
     }
-    if (role === 'vendor') {
-      await this.storesService.assertStoreAccess(userId, storeId);
-    }
+    await this.storesService.assertStoreAccessIfVendor(role, userId, storeId);
     const range = this.analyticsService.parseDateRange(fromDate, toDate);
     return this.analyticsService.getStoreAnalytics(storeId, range);
   }
 
   @Query(() => PlatformAnalyticsType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.analytics.read')
   async platformAnalytics(
     @Args('fromDate', { nullable: true }) fromDate?: string,
     @Args('toDate', { nullable: true }) toDate?: string,
@@ -59,7 +58,7 @@ export class AnalyticsResolver {
 
   @Query(() => [TopProductType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin')
+  @Roles('vendor', 'admin', 'admin_staff')
   async topProducts(
     @Args('storeId') storeId: string,
     @CurrentUser('id') userId: string,
@@ -72,15 +71,14 @@ export class AnalyticsResolver {
         message: 'Store ID is required',
       });
     }
-    if (role === 'vendor') {
-      await this.storesService.assertStoreAccess(userId, storeId);
-    }
+    await this.storesService.assertStoreAccessIfVendor(role, userId, storeId);
     return this.analyticsService.getTopProducts(storeId, limit ?? 5);
   }
 
   @Query(() => [SalesTimePointType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.analytics.read')
   async platformSalesOverTime(
     @Args('fromDate', { nullable: true }) fromDate?: string,
     @Args('toDate', { nullable: true }) toDate?: string,
@@ -91,7 +89,8 @@ export class AnalyticsResolver {
 
   @Query(() => [SalesBreakdownItemType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.analytics.read')
   async platformSalesByPaymentMethod(
     @Args('fromDate', { nullable: true }) fromDate?: string,
     @Args('toDate', { nullable: true }) toDate?: string,
@@ -102,7 +101,8 @@ export class AnalyticsResolver {
 
   @Query(() => [SalesBreakdownItemType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.analytics.read')
   async platformSalesByCategory(
     @Args('fromDate', { nullable: true }) fromDate?: string,
     @Args('toDate', { nullable: true }) toDate?: string,
@@ -114,7 +114,8 @@ export class AnalyticsResolver {
 
   @Query(() => [TopProductType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.analytics.read')
   async platformTopProducts(
     @Args('limit', { nullable: true, type: () => Int }) limit?: number,
   ): Promise<TopProductType[]> {
@@ -123,7 +124,8 @@ export class AnalyticsResolver {
 
   @Query(() => [TopStoreType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.analytics.read')
   async platformTopStores(
     @Args('limit', { nullable: true, type: () => Int }) limit?: number,
   ): Promise<TopStoreType[]> {
@@ -132,7 +134,8 @@ export class AnalyticsResolver {
 
   @Query(() => StoreCustomerSummaryType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.read')
   async storeCustomerSummary(
     @Args('storeId') storeId: string,
     @Args('year', { type: () => Int }) year: number,
@@ -149,7 +152,8 @@ export class AnalyticsResolver {
 
   @Query(() => CustomerPurchaseSummaryType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.customers.read')
   async customerPurchaseSummary(
     @Args('customerId') customerId: string,
     @Args('year', { type: () => Int }) year: number,

@@ -367,7 +367,9 @@ export class AuthService {
     const { accessToken, refreshToken } = await this.generateTokens(payload);
 
     const actorType =
-      user.role === UserRole.ADMIN
+      user.role === UserRole.ADMIN ||
+      user.role === UserRole.ADMIN_STAFF ||
+      user.role === UserRole.MARKETING
         ? AuditActorType.ADMIN
         : user.role === UserRole.VENDOR
           ? AuditActorType.VENDOR
@@ -431,7 +433,12 @@ export class AuthService {
         tokenVersion = customer.tokenVersion ?? 0;
       }
 
-      if (payload.role === UserRole.VENDOR || payload.role === UserRole.ADMIN) {
+      if (
+        payload.role === UserRole.VENDOR ||
+        payload.role === UserRole.ADMIN ||
+        payload.role === UserRole.ADMIN_STAFF ||
+        payload.role === UserRole.MARKETING
+      ) {
         const user = await this.userRepository.findOne({
           where: { id: payload.sub },
           select: ['id', 'isActive', 'tokenVersion'],

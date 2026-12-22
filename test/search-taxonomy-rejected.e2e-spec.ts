@@ -41,6 +41,7 @@ import { StoresService } from '../src/modules/stores/stores.service';
 import { TaxonomyResolver } from '../src/modules/taxonomy/taxonomy.resolver';
 import { TaxonomyService } from '../src/modules/taxonomy/taxonomy.service';
 import { searchTaxonomyGraphqlMockProviders } from './helpers/graphql-e2e-harness';
+import { iamE2eEntities, iamE2eProviders } from './helpers/iam-e2e.providers';
 import { JwtAuthGuard } from '../src/modules/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../src/modules/auth/guards/roles.guard';
 import {
@@ -116,6 +117,7 @@ async function createRejectedTaxonomyHarness(): Promise<INestApplication> {
         OrderItem,
         CartItem,
         AuditLog,
+        ...iamE2eEntities,
       ]),
       GraphQLModule.forRoot<ApolloDriverConfig>({
         driver: ApolloDriver,
@@ -128,6 +130,7 @@ async function createRejectedTaxonomyHarness(): Promise<INestApplication> {
       ProductsResolver,
       ProductsService,
       StoresService,
+      ...iamE2eProviders,
       TaxonomyResolver,
       TaxonomyService,
       GraphqlContextFactory,

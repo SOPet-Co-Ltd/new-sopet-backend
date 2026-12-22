@@ -1,6 +1,16 @@
 import { Args, Context, Field, InputType, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { IsEmail, IsNotEmpty, IsString, Length, Matches, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  MinLength,
+} from 'class-validator';
 import { AdminTeamService } from './admin-team.service';
 import {
   AdminInvitationType,
@@ -10,8 +20,11 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Public } from '../../common/decorators/public.decorator';
-import { CurrentUser, Roles } from '../../common/decorators';
-import { AdminInvitation } from '../../database/entities/admin-invitation.entity';
+import { CurrentUser, RequireAdminPermission, Roles } from '../../common/decorators';
+import {
+  AdminInvitation,
+  AdminInvitationPlatformRole,
+} from '../../database/entities/admin-invitation.entity';
 import { User } from '../../database/entities/user.entity';
 import { AuthService } from '../auth/auth.service';
 import { mapUserProfile } from '../../graphql/models/mappers';
@@ -27,6 +40,16 @@ export class InviteAdminInput {
   @Field()
   @IsEmail()
   email!: string;
+
+  @Field(() => String, { nullable: true, defaultValue: 'admin' })
+  @IsOptional()
+  @IsEnum(AdminInvitationPlatformRole)
+  role?: AdminInvitationPlatformRole;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsUUID()
+  adminRoleId?: string;
 }
 
 @InputType()
@@ -61,7 +84,8 @@ export class AdminTeamResolver {
 
   @Query(() => [AdminTeamMemberType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.team.read')
   async adminTeamMembers(): Promise<AdminTeamMemberType[]> {
     const members = await this.adminTeamService.listMembers();
     return members.map(mapMember);
@@ -69,7 +93,8 @@ export class AdminTeamResolver {
 
   @Query(() => [AdminInvitationType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.team.read')
   async pendingAdminInvitations(): Promise<AdminInvitationType[]> {
     const invitations = await this.adminTeamService.findPendingInvitations();
     return invitations.map(mapInvitation);
@@ -77,14 +102,20 @@ export class AdminTeamResolver {
 
   @Mutation(() => AdminInvitationType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.team.invite')
   async inviteAdmin(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
     @Args('input') input: InviteAdminInput,
     @Context() context?: GraphqlContext,
   ): Promise<AdminInvitationType> {
-    const invitation = await this.adminTeamService.invite(input.email, adminId);
+    const invitation = await this.adminTeamService.invite(
+      input.email,
+      adminId,
+      input.role ?? AdminInvitationPlatformRole.ADMIN,
+      input.adminRoleId,
+    );
 
     // Granting admin-team access is a privilege-escalation action - it must be traceable
     // the same way store/customer/payout privilege changes already are.
@@ -104,7 +135,8 @@ export class AdminTeamResolver {
 
   @Mutation(() => AdminInvitationType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.team.invite')
   async revokeAdminInvitation(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -129,7 +161,8 @@ export class AdminTeamResolver {
 
   @Mutation(() => AdminTeamMemberType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.team.deactivate')
   async setAdminActive(
     @CurrentUser('id') actorId: string,
     @CurrentUser('email') actorEmail: string | undefined,
@@ -213,6 +246,7 @@ function mapMember(user: User): AdminTeamMemberType {
     email: user.email,
     fullName: user.fullName,
     isActive: user.isActive,
+    role: user.role,
     createdAt: user.createdAt,
   };
 }
@@ -222,6 +256,7 @@ function mapInvitation(invitation: AdminInvitation): AdminInvitationType {
     id: invitation.id,
     email: invitation.email,
     status: invitation.status,
+    role: invitation.role,
     expiresAt: invitation.expiresAt.toISOString(),
   };
 }

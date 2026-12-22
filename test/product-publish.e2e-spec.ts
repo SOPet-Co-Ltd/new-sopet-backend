@@ -13,6 +13,8 @@ describe('Product publish (e2e)', () => {
   let storesService: {
     userHasStoreAccess: jest.Mock;
     isStoreSuspended: jest.Mock;
+    assertActorStoreAccess: jest.Mock;
+    assertStoreSalesWriteIfVendor: jest.Mock;
   };
   let shippingOptionsService: {
     hasShippingOptions: jest.Mock;
@@ -64,6 +66,7 @@ describe('Product publish (e2e)', () => {
       assertActorStoreAccess: jest.fn((_role: string, _userId: string, storeId: string) =>
         Promise.resolve(storeId),
       ),
+      assertStoreSalesWriteIfVendor: jest.fn(() => Promise.resolve(undefined)),
     };
     shippingOptionsService = {
       hasShippingOptions: jest.fn().mockResolvedValue(true),

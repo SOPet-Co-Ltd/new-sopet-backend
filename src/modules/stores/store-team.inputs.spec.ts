@@ -5,7 +5,7 @@ import 'reflect-metadata';
 // Mock it (matching store-team.service.spec.ts's convention) so this file can be the sole
 // entry point without tripping over decorator evaluation order in that cycle.
 jest.mock('../../database/entities/store-member.entity', () => ({
-  StoreMemberRole: { OWNER: 'owner', MANAGER: 'manager', STAFF: 'staff' },
+  StoreMemberRole: { OWNER: 'owner', MANAGER: 'manager', STAFF: 'staff', DEVELOPER: 'developer' },
   StoreMember: class StoreMember {},
 }));
 
