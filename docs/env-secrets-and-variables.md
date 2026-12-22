@@ -27,7 +27,7 @@ GitHub Environments **`deploy/uat`** and **`deploy/production`** use the **same 
 | `OMISE_PUBLIC_KEY` ★             | Omise public key                               | **Live** keys on production (not test).                                                                        |
 | `OMISE_SECRET_KEY` ★             | Omise secret key                               | Live secret; never log.                                                                                        |
 | `OMISE_WEBHOOK_SECRET` ★         | Omise webhook HMAC secret                      | Point live webhook at `https://<API_URL>/webhooks/omise`.                                                      |
-| `RESEND_API_KEY` ★               | Resend email API key                           | Transactional mail.                                                                                            |
+| `RESEND_API_KEY` ★               | Resend email API key                           | Fallback when SES fails; required for marketing webhooks.                                                      |
 | `OPENAI_API_KEY`                 | OpenAI embeddings / smart search               | Optional; needed for embedding worker / semantic search.                                                       |
 
 **Count: 18 secrets** (17 app/deploy + `AWS_ROLE_ARN`; `REDIS_PASSWORD` / `OPENAI_API_KEY` may be optional).
@@ -85,8 +85,11 @@ GitHub Environments **`deploy/uat`** and **`deploy/production`** use the **same 
 | `THAIBULKSMS_SHORTEN_URL`                                          | Shorten URLs in SMS                | `false` typical.                                                                                             |
 | `PAYMENT_QR_EXPIRY_MINUTES`                                        | PromptPay QR validity (minutes)    | Default `15`.                                                                                                |
 | `PAYMENT_EXPIRY_CHECK_INTERVAL_MS`                                 | Background expiry poll interval    | Default `30000`.                                                                                             |
-| `EMAIL_FROM` ★                                                     | From address for Resend            | e.g. `noreply@sopet.org`                                                                                     |
+| `EMAIL_FROM` ★                                                     | From address for SES and Resend    | e.g. `noreply@sopet.org`                                                                                     |
 | `EMAIL_FROM_NAME`                                                  | From display name                  | e.g. `Sopet Marketplace`                                                                                     |
+| `SES_ENABLED` ★                                                    | Use Amazon SES as primary sender   | `true` on UAT/prod; set `false` to use Resend only.                                                          |
+| `SES_REGION` ★                                                     | SES API region                     | `ap-southeast-7` (Thailand).                                                                                 |
+| `SES_CONFIGURATION_SET`                                            | Optional SES configuration set     | e.g. `my-first-configuration-set`.                                                                           |
 | `API_URL` ★                                                        | Public absolute API base URL       | e.g. `https://api.sopet.org` (emails, assets, logs, MCP at `/mcp`).                                          |
 | `MCP_HTTP_TOKEN`                                                   | Bearer token for Admin MCP HTTP    | When set, Nest serves MCP at `{API_URL}/mcp` (same host as GraphQL — no extra subdomain).                    |
 | `MCP_ADMIN_EMAIL` / `MCP_ADMIN_PASSWORD`                           | Service admin login for MCP        | Optional aliases: `SOPET_ADMIN_EMAIL` / `SOPET_ADMIN_PASSWORD`.                                              |
