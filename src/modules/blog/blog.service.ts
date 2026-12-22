@@ -203,7 +203,7 @@ export class BlogService {
   }
 
   private async resolveUniqueSlug(provided: string, excludeId: string | null): Promise<string> {
-    let slug = generateSlug(provided, '');
+    const slug = generateSlug(provided, '');
     if (!slug) {
       throw new BadRequestException({
         code: 'INVALID_BLOG_SLUG',

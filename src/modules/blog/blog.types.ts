@@ -1,4 +1,4 @@
-import { Field, GraphQLISODateTime, Int, ObjectType, registerEnumType } from '@nestjs/graphql';
+import { Field, GraphQLISODateTime, ObjectType, registerEnumType } from '@nestjs/graphql';
 import { BlogPostStatus } from '../../database/entities/blog-post.entity';
 import { PaginationMeta } from '../../graphql/models/types';
 
