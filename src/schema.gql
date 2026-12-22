@@ -388,6 +388,16 @@ type BatchPublishProductsResultType {
   publishedIds: [String!]!
 }
 
+input BlogFaqInput {
+  answer: String!
+  question: String!
+}
+
+type BlogFaqType {
+  answer: String!
+  question: String!
+}
+
 type BlogPostConnection {
   items: [BlogPostType!]!
   pagination: PaginationMeta!
@@ -399,16 +409,50 @@ enum BlogPostStatus {
 }
 
 type BlogPostType {
+  authorName: String!
+  autoTags: [String!]!
   bodyMarkdown: String!
   coverImageUrl: String
   createdAt: DateTime!
   excerpt: String!
+  faqs: [BlogFaqType!]!
   id: String!
   publishedAt: DateTime
+  relatedLinkRefs: [BlogRelatedLinkRefType!]!
+  relatedLinks: [BlogResolvedRelatedLinkType!]!
+  seoDescription: String
+  seoTitle: String
   slug: String!
   status: BlogPostStatus!
+  tags: [String!]!
   title: String!
   updatedAt: DateTime!
+}
+
+input BlogPostsQueryInput {
+  limit: Int = 12
+  page: Int = 1
+}
+
+input BlogRelatedLinkInput {
+  targetId: String!
+  type: String!
+}
+
+enum BlogRelatedLinkKind {
+  BLOG
+  PRODUCT
+}
+
+type BlogRelatedLinkRefType {
+  targetId: String!
+  type: BlogRelatedLinkKind!
+}
+
+type BlogResolvedRelatedLinkType {
+  href: String!
+  title: String!
+  type: BlogRelatedLinkKind!
 }
 
 type BrandType {
@@ -487,8 +531,13 @@ input CreateBlogPostInput {
   bodyMarkdown: String!
   coverImageUrl: String
   excerpt: String!
+  faqs: [BlogFaqInput!]
+  relatedLinkRefs: [BlogRelatedLinkInput!]
+  seoDescription: String
+  seoTitle: String
   slug: String
   status: BlogPostStatus
+  tags: [String!]
   title: String!
 }
 
@@ -1817,6 +1866,7 @@ type Query {
   adminAuditLogs(filter: AdminAuditLogFilterInput, limit: Int! = 20, page: Int! = 1): AdminAuditLogConnection!
   adminBlogPost(id: ID!): BlogPostType
   adminBlogPosts: [BlogPostType!]!
+  adminBlogPostsConnection(input: BlogPostsQueryInput): BlogPostConnection!
   adminCustomer(id: String!): AdminCustomerType!
   adminCustomerAddresses(customerId: String!): [SavedAddressType!]!
   adminCustomerDetail(id: String!): AdminCustomerDetailType!
@@ -2569,8 +2619,13 @@ input UpdateBlogPostInput {
   bodyMarkdown: String
   coverImageUrl: String
   excerpt: String
+  faqs: [BlogFaqInput!]
+  relatedLinkRefs: [BlogRelatedLinkInput!]
+  seoDescription: String
+  seoTitle: String
   slug: String
   status: BlogPostStatus
+  tags: [String!]
   title: String
 }
 

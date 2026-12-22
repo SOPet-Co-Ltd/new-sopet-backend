@@ -5,12 +5,26 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { decodeSlugParam, generateSlug } from '../../common/utils/slug.util';
 import { BlogPost, BlogPostStatus } from '../../database/entities/blog-post.entity';
+import { Product, ProductStatus } from '../../database/entities/product.entity';
+import { StoreStatus } from '../../database/entities/store.entity';
 import { PaginationMeta } from '../../graphql/models/types';
 import { StorageService } from '../storage/storage.service';
 import type { CreateBlogPostInput, UpdateBlogPostInput } from './blog.inputs';
+import {
+  BLOG_DEFAULT_AUTHOR_NAME,
+  assertBlogFaqsValid,
+  assertManualTagsValid,
+  generateAutoTags,
+  normalizeBlogFaqs,
+  normalizeBlogRelatedLinks,
+  normalizeManualTags,
+  normalizeOptionalSeoText,
+  type BlogRelatedLinkRecord,
+} from './blog-seo.util';
+import { BlogRelatedLinkKind, type BlogResolvedRelatedLinkType } from './blog.types';
 
 export const MAX_BLOG_BODY_IMAGES = 20;
 
@@ -26,6 +40,8 @@ export class BlogService {
   constructor(
     @InjectRepository(BlogPost)
     private readonly blogPostRepository: Repository<BlogPost>,
+    @InjectRepository(Product)
+    private readonly productRepository: Repository<Product>,
     private readonly storageService: StorageService,
   ) {}
 
@@ -71,6 +87,22 @@ export class BlogService {
     });
   }
 
+  async findAllAdminPaginated(page = 1, limit = 20): Promise<PaginatedBlogPosts> {
+    const skip = (page - 1) * limit;
+
+    const [items, total] = await this.blogPostRepository.findAndCount({
+      where: { deletedAt: IsNull() },
+      order: { updatedAt: 'DESC', id: 'DESC' },
+      skip,
+      take: limit,
+    });
+
+    return {
+      items,
+      pagination: this.buildPagination(page, limit, total),
+    };
+  }
+
   async findByIdAdmin(id: string): Promise<BlogPost | null> {
     return this.blogPostRepository.findOne({
       where: { id, deletedAt: IsNull() },
@@ -88,14 +120,29 @@ export class BlogService {
     const status = input.status ?? BlogPostStatus.DRAFT;
     const publishedAt = status === BlogPostStatus.PUBLISHED ? new Date() : null;
 
+    const title = input.title.trim();
+    const excerpt = input.excerpt.trim();
+    const bodyMarkdown = input.bodyMarkdown;
+    this.assertManualTags(input.tags);
+    const tags = normalizeManualTags(input.tags);
+    const autoTags = generateAutoTags(tags, title, excerpt, bodyMarkdown);
+    const faqs = this.prepareFaqs(input.faqs);
+
     const post = this.blogPostRepository.create({
-      title: input.title.trim(),
+      title,
       slug,
-      excerpt: input.excerpt.trim(),
-      bodyMarkdown: input.bodyMarkdown,
+      excerpt,
+      bodyMarkdown,
       coverImageUrl: this.normalizeOptionalUrl(input.coverImageUrl),
       status,
       publishedAt,
+      tags,
+      autoTags,
+      authorName: BLOG_DEFAULT_AUTHOR_NAME,
+      relatedLinks: normalizeBlogRelatedLinks(input.relatedLinkRefs),
+      seoTitle: normalizeOptionalSeoText(input.seoTitle, 70),
+      seoDescription: normalizeOptionalSeoText(input.seoDescription, 160),
+      faqs,
     });
 
     return this.blogPostRepository.save(post);
@@ -133,14 +180,150 @@ export class BlogService {
         post.publishedAt = new Date();
       }
     }
+    if (input.tags !== undefined) {
+      this.assertManualTags(input.tags);
+      post.tags = normalizeManualTags(input.tags);
+    }
+    if (input.seoTitle !== undefined) {
+      post.seoTitle = normalizeOptionalSeoText(input.seoTitle, 70);
+    }
+    if (input.seoDescription !== undefined) {
+      post.seoDescription = normalizeOptionalSeoText(input.seoDescription, 160);
+    }
+    if (input.faqs !== undefined) {
+      post.faqs = this.prepareFaqs(input.faqs);
+    }
+    if (input.relatedLinkRefs !== undefined) {
+      post.relatedLinks = normalizeBlogRelatedLinks(input.relatedLinkRefs);
+    }
+
+    post.authorName = BLOG_DEFAULT_AUTHOR_NAME;
+    post.autoTags = generateAutoTags(post.tags ?? [], post.title, post.excerpt, post.bodyMarkdown);
 
     return this.blogPostRepository.save(post);
+  }
+
+  async resolveRelatedLinks(
+    post: BlogPost,
+    options?: { forPublic?: boolean },
+  ): Promise<BlogResolvedRelatedLinkType[]> {
+    const refs = normalizeBlogRelatedLinks(post.relatedLinks);
+    if (refs.length === 0) {
+      return [];
+    }
+
+    const blogIds = refs.filter((ref) => ref.type === 'blog').map((ref) => ref.targetId);
+    const productIds = refs.filter((ref) => ref.type === 'product').map((ref) => ref.targetId);
+
+    const [blogPosts, products] = await Promise.all([
+      blogIds.length
+        ? this.blogPostRepository.find({
+            where: {
+              id: In(blogIds),
+              deletedAt: IsNull(),
+              ...(options?.forPublic ? { status: BlogPostStatus.PUBLISHED } : {}),
+            },
+          })
+        : Promise.resolve([]),
+      productIds.length
+        ? this.productRepository.find({
+            where: {
+              id: In(productIds),
+              deletedAt: IsNull(),
+              ...(options?.forPublic ? { status: ProductStatus.PUBLISHED } : {}),
+            },
+            relations: { store: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const blogById = new Map(blogPosts.map((item) => [item.id, item]));
+    const productById = new Map(products.map((item) => [item.id, item]));
+
+    const resolved: BlogResolvedRelatedLinkType[] = [];
+
+    for (const ref of refs) {
+      if (ref.type === 'blog') {
+        if (ref.targetId === post.id) {
+          continue;
+        }
+        const target = blogById.get(ref.targetId);
+        if (!target) {
+          continue;
+        }
+        if (options?.forPublic && target.status !== BlogPostStatus.PUBLISHED) {
+          continue;
+        }
+        resolved.push({
+          type: BlogRelatedLinkKind.BLOG,
+          title: target.title,
+          href: `/blog/${target.slug}`,
+        });
+        continue;
+      }
+
+      const product = productById.get(ref.targetId);
+      if (!product?.store) {
+        continue;
+      }
+      if (
+        options?.forPublic &&
+        (product.status !== ProductStatus.PUBLISHED ||
+          product.store.status !== StoreStatus.APPROVED)
+      ) {
+        continue;
+      }
+      resolved.push({
+        type: BlogRelatedLinkKind.PRODUCT,
+        title: product.name,
+        href: `/product/${product.slug}-${product.store.slug}`,
+      });
+    }
+
+    return resolved;
   }
 
   async softDelete(id: string): Promise<boolean> {
     const post = await this.requireAdminPost(id);
     await this.blogPostRepository.softRemove(post);
     return true;
+  }
+
+  private assertManualTags(tags: string[] | undefined): void {
+    try {
+      assertManualTagsValid(tags);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : 'BLOG_TAGS_INVALID';
+      throw new BadRequestException({ code, message: 'แท็กไม่ถูกต้อง' });
+    }
+  }
+
+  private prepareFaqs(faqs: CreateBlogPostInput['faqs']) {
+    try {
+      assertBlogFaqsValid(faqs);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : 'BLOG_FAQ_INVALID';
+      const message = this.faqErrorMessage(code);
+      throw new BadRequestException({ code, message });
+    }
+    return normalizeBlogFaqs(faqs);
+  }
+
+  private faqErrorMessage(code: string): string {
+    switch (code) {
+      case 'BLOG_FAQ_TOO_MANY':
+        return `คำถามที่พบบ่อยได้สูงสุด ${8} รายการ`;
+      case 'BLOG_FAQ_QUESTION_REQUIRED':
+        return 'กรุณากรอกคำถามให้ครบทุกแถว';
+      case 'BLOG_FAQ_ANSWER_REQUIRED':
+        return 'กรุณากรอกคำตอบให้ครบทุกแถว';
+      case 'BLOG_FAQ_QUESTION_TOO_LONG':
+        return 'คำถามยาวเกินกำหนด';
+      case 'BLOG_FAQ_ANSWER_TOO_LONG':
+        return 'คำตอบยาวเกินกำหนด';
+      default:
+        return 'ข้อมูลคำถามที่พบบ่อยไม่ถูกต้อง';
+    }
   }
 
   private async requireAdminPost(id: string): Promise<BlogPost> {
@@ -241,3 +424,5 @@ export class BlogService {
     return true;
   }
 }
+
+export type { BlogRelatedLinkRecord };

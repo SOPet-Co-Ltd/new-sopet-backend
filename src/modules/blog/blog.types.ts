@@ -4,6 +4,43 @@ import { PaginationMeta } from '../../graphql/models/types';
 
 registerEnumType(BlogPostStatus, { name: 'BlogPostStatus' });
 
+export enum BlogRelatedLinkKind {
+  BLOG = 'blog',
+  PRODUCT = 'product',
+}
+
+registerEnumType(BlogRelatedLinkKind, { name: 'BlogRelatedLinkKind' });
+
+@ObjectType()
+export class BlogFaqType {
+  @Field()
+  question!: string;
+
+  @Field()
+  answer!: string;
+}
+
+@ObjectType()
+export class BlogRelatedLinkRefType {
+  @Field(() => BlogRelatedLinkKind)
+  type!: BlogRelatedLinkKind;
+
+  @Field()
+  targetId!: string;
+}
+
+@ObjectType()
+export class BlogResolvedRelatedLinkType {
+  @Field(() => BlogRelatedLinkKind)
+  type!: BlogRelatedLinkKind;
+
+  @Field()
+  title!: string;
+
+  @Field()
+  href!: string;
+}
+
 @ObjectType()
 export class BlogPostType {
   @Field()
@@ -35,6 +72,30 @@ export class BlogPostType {
 
   @Field(() => GraphQLISODateTime)
   updatedAt!: Date;
+
+  @Field(() => [String])
+  tags!: string[];
+
+  @Field(() => [String])
+  autoTags!: string[];
+
+  @Field()
+  authorName!: string;
+
+  @Field(() => String, { nullable: true })
+  seoTitle!: string | null;
+
+  @Field(() => String, { nullable: true })
+  seoDescription!: string | null;
+
+  @Field(() => [BlogFaqType])
+  faqs!: BlogFaqType[];
+
+  @Field(() => [BlogRelatedLinkRefType])
+  relatedLinkRefs!: BlogRelatedLinkRefType[];
+
+  @Field(() => [BlogResolvedRelatedLinkType])
+  relatedLinks!: BlogResolvedRelatedLinkType[];
 }
 
 @ObjectType()

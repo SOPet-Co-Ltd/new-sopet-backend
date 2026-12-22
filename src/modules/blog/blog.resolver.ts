@@ -10,10 +10,31 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditActorType } from '../../database/entities/audit-log.entity';
 import type { GraphqlContext } from '../../graphql/loaders/graphql-context.types';
 import { BlogService } from './blog.service';
-import { CreateBlogPostInput, UpdateBlogPostInput } from './blog.inputs';
-import { BlogPostConnection, BlogPostType } from './blog.types';
+import { BlogPostsQueryInput, CreateBlogPostInput, UpdateBlogPostInput } from './blog.inputs';
+import {
+  BlogPostConnection,
+  BlogPostType,
+  BlogRelatedLinkKind,
+  type BlogResolvedRelatedLinkType,
+} from './blog.types';
 
-function mapBlogPost(post: BlogPost): BlogPostType {
+type MapBlogPostOptions = {
+  relatedLinks?: BlogResolvedRelatedLinkType[];
+};
+
+async function mapBlogPostEntity(
+  post: BlogPost,
+  blogService: BlogService,
+  options: MapBlogPostOptions = {},
+): Promise<BlogPostType> {
+  const relatedLinkRefs = (post.relatedLinks ?? []).map((link) => ({
+    type: link.type === 'product' ? BlogRelatedLinkKind.PRODUCT : BlogRelatedLinkKind.BLOG,
+    targetId: link.targetId,
+  }));
+
+  const relatedLinks =
+    options.relatedLinks ?? (await blogService.resolveRelatedLinks(post, { forPublic: false }));
+
   return {
     id: post.id,
     title: post.title,
@@ -25,6 +46,14 @@ function mapBlogPost(post: BlogPost): BlogPostType {
     publishedAt: post.publishedAt,
     createdAt: post.createdAt,
     updatedAt: post.updatedAt,
+    tags: post.tags ?? [],
+    autoTags: post.autoTags ?? [],
+    authorName: post.authorName ?? 'Sopet',
+    seoTitle: post.seoTitle,
+    seoDescription: post.seoDescription,
+    faqs: post.faqs ?? [],
+    relatedLinkRefs,
+    relatedLinks,
   };
 }
 
@@ -42,8 +71,11 @@ export class BlogResolver {
     @Args('limit', { type: () => Int, nullable: true, defaultValue: 12 }) limit: number,
   ): Promise<BlogPostConnection> {
     const result = await this.blogService.findPublished(page, limit);
+    const items = await Promise.all(
+      result.items.map((post) => mapBlogPostEntity(post, this.blogService)),
+    );
     return {
-      items: result.items.map(mapBlogPost),
+      items,
       pagination: result.pagination,
     };
   }
@@ -52,7 +84,13 @@ export class BlogResolver {
   @Public()
   async blogPostBySlug(@Args('slug') slug: string): Promise<BlogPostType | null> {
     const post = await this.blogService.findPublishedBySlug(slug);
-    return post ? mapBlogPost(post) : null;
+    if (!post) {
+      return null;
+    }
+    const relatedLinks = await this.blogService.resolveRelatedLinks(post, {
+      forPublic: true,
+    });
+    return mapBlogPostEntity(post, this.blogService, { relatedLinks });
   }
 
   @Query(() => [BlogPostType])
@@ -60,7 +98,25 @@ export class BlogResolver {
   @Roles('admin')
   async adminBlogPosts(): Promise<BlogPostType[]> {
     const posts = await this.blogService.findAllAdmin();
-    return posts.map(mapBlogPost);
+    return Promise.all(posts.map((post) => mapBlogPostEntity(post, this.blogService)));
+  }
+
+  @Query(() => BlogPostConnection)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async adminBlogPostsConnection(
+    @Args('input', { nullable: true }) input?: BlogPostsQueryInput,
+  ): Promise<BlogPostConnection> {
+    const page = input?.page ?? 1;
+    const limit = input?.limit ?? 20;
+    const result = await this.blogService.findAllAdminPaginated(page, limit);
+    const items = await Promise.all(
+      result.items.map((post) => mapBlogPostEntity(post, this.blogService)),
+    );
+    return {
+      items,
+      pagination: result.pagination,
+    };
   }
 
   @Query(() => BlogPostType, { nullable: true })
@@ -68,7 +124,10 @@ export class BlogResolver {
   @Roles('admin')
   async adminBlogPost(@Args('id', { type: () => ID }) id: string): Promise<BlogPostType | null> {
     const post = await this.blogService.findByIdAdmin(id);
-    return post ? mapBlogPost(post) : null;
+    if (!post) {
+      return null;
+    }
+    return mapBlogPostEntity(post, this.blogService);
   }
 
   @Mutation(() => BlogPostType)
@@ -92,7 +151,7 @@ export class BlogResolver {
       resourceId: post.id,
       context,
     });
-    return mapBlogPost(post);
+    return mapBlogPostEntity(post, this.blogService);
   }
 
   @Mutation(() => BlogPostType)
@@ -142,7 +201,7 @@ export class BlogResolver {
       });
     }
 
-    return mapBlogPost(post);
+    return mapBlogPostEntity(post, this.blogService);
   }
 
   @Mutation(() => Boolean)

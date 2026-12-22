@@ -9,6 +9,16 @@ import {
 } from 'typeorm';
 import { IsEnum, IsNotEmpty, IsOptional, Length } from 'class-validator';
 
+export type BlogPostFaqRow = {
+  question: string;
+  answer: string;
+};
+
+export type BlogPostRelatedLinkRow = {
+  type: 'blog' | 'product';
+  targetId: string;
+};
+
 export enum BlogPostStatus {
   DRAFT = 'draft',
   PUBLISHED = 'published',
@@ -55,6 +65,27 @@ export class BlogPost {
 
   @Column({ name: 'published_at', type: 'timestamp', nullable: true })
   publishedAt!: Date | null;
+
+  @Column({ name: 'tags', type: 'text', array: true, default: [] })
+  tags!: string[];
+
+  @Column({ name: 'auto_tags', type: 'text', array: true, default: [] })
+  autoTags!: string[];
+
+  @Column({ name: 'author_name', type: 'varchar', length: 50, default: 'Sopet' })
+  authorName!: string;
+
+  @Column({ name: 'related_links', type: 'jsonb', default: [] })
+  relatedLinks!: BlogPostRelatedLinkRow[];
+
+  @Column({ name: 'seo_title', type: 'varchar', length: 70, nullable: true })
+  seoTitle!: string | null;
+
+  @Column({ name: 'seo_description', type: 'varchar', length: 160, nullable: true })
+  seoDescription!: string | null;
+
+  @Column({ name: 'faqs', type: 'jsonb', default: [] })
+  faqs!: BlogPostFaqRow[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt!: Date;

@@ -28,6 +28,13 @@ function postEntity(overrides: Partial<Record<string, unknown>> = {}) {
     coverImageUrl: null,
     status: BlogPostStatus.DRAFT,
     publishedAt: null,
+    tags: [],
+    autoTags: [],
+    authorName: 'Sopet',
+    relatedLinks: [],
+    seoTitle: null,
+    seoDescription: null,
+    faqs: [],
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
@@ -46,6 +53,7 @@ describe('BlogResolver', () => {
       | 'create'
       | 'update'
       | 'softDelete'
+      | 'resolveRelatedLinks'
     >
   >;
   let auditLogsService: jest.Mocked<Pick<AuditLogsService, 'log'>>;
@@ -60,6 +68,7 @@ describe('BlogResolver', () => {
       create: jest.fn(),
       update: jest.fn(),
       softDelete: jest.fn(),
+      resolveRelatedLinks: jest.fn().mockResolvedValue([]),
     };
     auditLogsService = { log: jest.fn().mockResolvedValue(undefined) };
     resolver = new BlogResolver(blogService as unknown as BlogService, auditLogsService);
