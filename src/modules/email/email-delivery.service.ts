@@ -9,6 +9,11 @@ import {
   formatPaymentMethod,
   orderItemsRows,
 } from './email-templates';
+import {
+  buildShipmentsHtml,
+  buildShipmentsText,
+  collectUniqueShipmentsFromOrderItems,
+} from './email-shipments.util';
 
 @Injectable()
 export class EmailDeliveryService {
@@ -156,6 +161,50 @@ export class EmailDeliveryService {
       fallbackParams: params,
     });
     await this.sendTemplate(email, result, 'Order status changed', params.orderUrl);
+  }
+
+  async sendOrderShipped(
+    email: string,
+    params: {
+      orderNumber: string;
+      status: string;
+      orderDate?: string;
+      orderUrl: string;
+      shipments?: Array<{
+        storeId: string;
+        trackingNumber?: string | null;
+        fulfillmentProvider?: string | null;
+        trackingUrl?: string | null;
+      }>;
+    },
+  ): Promise<void> {
+    const uniqueShipments = collectUniqueShipmentsFromOrderItems(params.shipments ?? []);
+    const shipmentsHtml = buildShipmentsHtml(uniqueShipments);
+    const shipmentsText = buildShipmentsText(uniqueShipments);
+
+    const vars: Record<string, string> = {
+      orderNumber: params.orderNumber,
+      status: params.status,
+      statusLabel: formatOrderStatus(params.status),
+      orderUrl: params.orderUrl,
+      shipmentsHtml,
+      shipmentsText,
+    };
+    if (params.orderDate) {
+      vars.orderDate = params.orderDate;
+    }
+
+    const result = await this.renderer.renderForSend(EmailTemplateKey.ORDER_SHIPPED, {
+      vars,
+      fallbackParams: {
+        orderNumber: params.orderNumber,
+        status: params.status,
+        orderDate: params.orderDate,
+        orderUrl: params.orderUrl,
+        shipments: uniqueShipments,
+      },
+    });
+    await this.sendTemplate(email, result, 'Order shipped', params.orderUrl);
   }
 
   async sendVendorAccountSuspended(

@@ -7,6 +7,7 @@ describe('SearchService RRF path', () => {
 
   const searchRepository = {
     countFtsMatches: jest.fn(),
+    fetchKeywordLegIds: jest.fn(),
     fetchFtsLegIds: jest.fn(),
     fetchTrigramLegIds: jest.fn(),
     fetchSemanticLegIds: jest.fn(),
@@ -71,6 +72,7 @@ describe('SearchService RRF path', () => {
 
   it('degrades to fts and trigram legs when embeddings are unavailable', async () => {
     searchRepository.countFtsMatches.mockResolvedValue(1);
+    searchRepository.fetchKeywordLegIds.mockResolvedValue([]);
     searchRepository.fetchFtsLegIds.mockResolvedValue(['p1']);
     searchRepository.fetchTrigramLegIds.mockResolvedValue(['p2']);
 

@@ -209,6 +209,122 @@ export class UpdateSearchSynonymInput {
 }
 
 @ObjectType()
+export class SearchKeywordRuleType {
+  @Field(() => String)
+  id!: string;
+
+  @Field(() => String)
+  keyword!: string;
+
+  @Field(() => [String])
+  matchTerms!: string[];
+
+  @Field(() => Boolean)
+  isActive!: boolean;
+
+  @Field(() => Date)
+  updatedAt!: Date;
+}
+
+@InputType()
+export class CreateSearchKeywordRuleInput {
+  @Field(() => String)
+  @IsString()
+  @MaxLength(100)
+  keyword!: string;
+
+  @Field(() => [String])
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  matchTerms!: string[];
+
+  @Field(() => Boolean, { nullable: true, defaultValue: true })
+  @IsOptional()
+  isActive?: boolean;
+}
+
+@InputType()
+export class UpdateSearchKeywordRuleInput {
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  keyword?: string;
+
+  @Field(() => [String], { nullable: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  matchTerms?: string[];
+
+  @Field(() => Boolean, { nullable: true })
+  @IsOptional()
+  isActive?: boolean;
+}
+
+@ObjectType()
+export class ProductSearchKeywordsType {
+  @Field(() => String)
+  productId!: string;
+
+  @Field(() => String)
+  productName!: string;
+
+  @Field(() => [String])
+  searchKeywords!: string[];
+
+  @Field(() => [String])
+  searchKeywordsManual!: string[];
+
+  @Field(() => [String])
+  searchKeywordsExcluded!: string[];
+
+  @Field(() => [String])
+  searchKeywordsLearned!: string[];
+}
+
+@InputType()
+export class RecordSearchKeywordSignalInput {
+  @Field(() => String)
+  @IsString()
+  productId!: string;
+
+  @Field(() => String)
+  @IsString()
+  @MaxLength(200)
+  query!: string;
+
+  @Field(() => String)
+  @IsString()
+  @MaxLength(64)
+  sessionId!: string;
+
+  @Field(() => String)
+  @IsString()
+  @MaxLength(32)
+  source!: string;
+}
+
+@ObjectType()
+export class RecordSearchKeywordSignalResultType {
+  @Field(() => Boolean)
+  recorded!: boolean;
+
+  @Field(() => Boolean)
+  promoted!: boolean;
+}
+
+@ObjectType()
+export class ReapplySearchKeywordsResultType {
+  @Field(() => Int)
+  updated!: number;
+}
+
+@ObjectType()
 export class SearchAnalyticsSummaryType {
   @Field(() => Int)
   totalSearches!: number;

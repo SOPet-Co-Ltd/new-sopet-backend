@@ -184,6 +184,15 @@ export class SearchService {
     const total = Number(totalRow?.cnt ?? 0);
 
     const legs: string[][] = [];
+    const keywordLeg = await this.searchRepository.fetchKeywordLegIds(
+      input.filters,
+      input.search,
+      candidateLimit,
+    );
+    if (keywordLeg.length > 0) {
+      legs.push(keywordLeg);
+    }
+
     const ftsLeg = await this.searchRepository.fetchFtsLegIds(
       input.filters,
       input.expandedQuery,

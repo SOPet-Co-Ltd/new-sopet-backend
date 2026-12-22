@@ -28,6 +28,7 @@ import { PayoutsModule } from '../modules/payouts/payouts.module';
 import { StorageModule } from '../modules/storage/storage.module';
 import { AnalyticsModule } from '../modules/analytics/analytics.module';
 import { PlatformModule } from '../modules/platform/platform.module';
+import { BlogModule } from '../modules/blog/blog.module';
 import { AdminTeamModule } from '../modules/admin-team/admin-team.module';
 import { NotificationsModule } from '../modules/notifications/notifications.module';
 import { TaxonomyModule } from '../modules/taxonomy/taxonomy.module';
@@ -181,6 +182,7 @@ const GRAPHQL_MAX_COMPLEXITY = 1000;
     StorageModule,
     AnalyticsModule,
     PlatformModule,
+    BlogModule,
     AdminTeamModule,
     NotificationsModule,
     TaxonomyModule,

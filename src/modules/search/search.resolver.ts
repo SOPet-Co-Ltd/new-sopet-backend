@@ -8,14 +8,23 @@ import { SearchRepository } from './search.repository';
 import { SearchSettingsService } from './search-settings.service';
 import { SearchSuggestionsService } from './search-suggestions.service';
 import { SearchSynonymService } from './search-synonym.service';
+import { SearchKeywordService } from './search-keyword.service';
+import { SearchKeywordLearnService } from './search-keyword-learn.service';
 import {
+  CreateSearchKeywordRuleInput,
   CreateSearchSynonymInput,
+  ProductSearchKeywordsType,
+  RecordSearchKeywordSignalInput,
+  RecordSearchKeywordSignalResultType,
+  ReapplySearchKeywordsResultType,
   SearchAnalyticsQueryRowType,
   SearchAnalyticsSummaryType,
+  SearchKeywordRuleType,
   SearchRankingWeightsType,
   SearchSuggestionCtrRowType,
   SearchSuggestionsPayloadType,
   SearchSynonymType,
+  UpdateSearchKeywordRuleInput,
   UpdateSearchRankingWeightsInput,
   UpdateSearchSynonymInput,
 } from './search.inputs';
@@ -32,10 +41,25 @@ export class SearchResolver {
     private readonly searchSettingsService: SearchSettingsService,
     private readonly searchSuggestionsService: SearchSuggestionsService,
     private readonly searchSynonymService: SearchSynonymService,
+    private readonly searchKeywordService: SearchKeywordService,
+    private readonly searchKeywordLearnService: SearchKeywordLearnService,
     private readonly searchAnalyticsService: SearchAnalyticsService,
     private readonly searchRepository: SearchRepository,
     private readonly auditLogsService: AuditLogsService,
   ) {}
+
+  @Mutation(() => RecordSearchKeywordSignalResultType)
+  @Public()
+  async recordSearchKeywordSignal(
+    @Args('input') input: RecordSearchKeywordSignalInput,
+  ): Promise<RecordSearchKeywordSignalResultType> {
+    return this.searchKeywordLearnService.recordSignal({
+      productId: input.productId,
+      query: input.query,
+      sessionId: input.sessionId,
+      source: input.source as 'product_view' | 'add_to_cart' | 'zero_result_followup',
+    });
+  }
 
   @Query(() => SearchSuggestionsPayloadType)
   @Public()
@@ -174,6 +198,148 @@ export class SearchResolver {
     return result;
   }
 
+  @Query(() => [SearchKeywordRuleType])
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async searchKeywordRules(): Promise<SearchKeywordRuleType[]> {
+    const rows = await this.searchKeywordService.findAll();
+    return rows.map((row) => this.mapKeywordRule(row));
+  }
+
+  @Mutation(() => SearchKeywordRuleType)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async createSearchKeywordRule(
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('email') adminEmail: string | undefined,
+    @Args('input') input: CreateSearchKeywordRuleInput,
+    @Context() context?: GraphqlContext,
+  ): Promise<SearchKeywordRuleType> {
+    const row = await this.searchKeywordService.create(input);
+    await this.auditLogsService.log({
+      actorType: AuditActorType.ADMIN,
+      actorId: adminId,
+      actorLabel: adminEmail ?? null,
+      action: AuditAction.SEARCH_KEYWORD_RULE_CREATED,
+      resourceType: AuditResourceType.SEARCH,
+      resourceId: row.id,
+      metadata: { keyword: row.keyword },
+      ...getAuditRequestContext(context?.req),
+    });
+    return this.mapKeywordRule(row);
+  }
+
+  @Mutation(() => SearchKeywordRuleType)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async updateSearchKeywordRule(
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('email') adminEmail: string | undefined,
+    @Args('id') id: string,
+    @Args('input') input: UpdateSearchKeywordRuleInput,
+    @Context() context?: GraphqlContext,
+  ): Promise<SearchKeywordRuleType> {
+    const row = await this.searchKeywordService.update(id, input);
+    await this.auditLogsService.log({
+      actorType: AuditActorType.ADMIN,
+      actorId: adminId,
+      actorLabel: adminEmail ?? null,
+      action: AuditAction.SEARCH_KEYWORD_RULE_UPDATED,
+      resourceType: AuditResourceType.SEARCH,
+      resourceId: row.id,
+      metadata: { keyword: row.keyword },
+      ...getAuditRequestContext(context?.req),
+    });
+    return this.mapKeywordRule(row);
+  }
+
+  @Mutation(() => Boolean)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async deleteSearchKeywordRule(
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('email') adminEmail: string | undefined,
+    @Args('id') id: string,
+    @Context() context?: GraphqlContext,
+  ): Promise<boolean> {
+    const result = await this.searchKeywordService.delete(id);
+    await this.auditLogsService.log({
+      actorType: AuditActorType.ADMIN,
+      actorId: adminId,
+      actorLabel: adminEmail ?? null,
+      action: AuditAction.SEARCH_KEYWORD_RULE_DELETED,
+      resourceType: AuditResourceType.SEARCH,
+      resourceId: id,
+      ...getAuditRequestContext(context?.req),
+    });
+    return result;
+  }
+
+  @Query(() => ProductSearchKeywordsType)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async productSearchKeywords(
+    @Args('productId') productId: string,
+  ): Promise<ProductSearchKeywordsType> {
+    return this.searchKeywordService.getProductKeywords(productId);
+  }
+
+  @Query(() => [ProductSearchKeywordsType])
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async adminProductSearchKeywordLookup(
+    @Args('query') query: string,
+    @Args('limit', { type: () => Int, nullable: true, defaultValue: 20 }) limit?: number,
+  ): Promise<ProductSearchKeywordsType[]> {
+    return this.searchKeywordService.searchProductsForKeywordAdmin(query, limit);
+  }
+
+  @Mutation(() => ProductSearchKeywordsType)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async updateProductSearchKeywords(
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('email') adminEmail: string | undefined,
+    @Args('productId') productId: string,
+    @Args('keywords', { type: () => [String] }) keywords: string[],
+    @Context() context?: GraphqlContext,
+  ): Promise<ProductSearchKeywordsType> {
+    const row = await this.searchKeywordService.applyManualKeywords(productId, keywords);
+    await this.auditLogsService.log({
+      actorType: AuditActorType.ADMIN,
+      actorId: adminId,
+      actorLabel: adminEmail ?? null,
+      action: AuditAction.SEARCH_PRODUCT_KEYWORDS_UPDATED,
+      resourceType: AuditResourceType.SEARCH,
+      resourceId: productId,
+      metadata: { keywords: row.searchKeywords },
+      ...getAuditRequestContext(context?.req),
+    });
+    return row;
+  }
+
+  @Mutation(() => ReapplySearchKeywordsResultType)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async reapplySearchKeywords(
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('email') adminEmail: string | undefined,
+    @Context() context?: GraphqlContext,
+  ): Promise<ReapplySearchKeywordsResultType> {
+    const result = await this.searchKeywordService.reapplyAll();
+    await this.auditLogsService.log({
+      actorType: AuditActorType.ADMIN,
+      actorId: adminId,
+      actorLabel: adminEmail ?? null,
+      action: AuditAction.SEARCH_KEYWORDS_REAPPLIED,
+      resourceType: AuditResourceType.SEARCH,
+      resourceId: null,
+      metadata: { updated: result.updated },
+      ...getAuditRequestContext(context?.req),
+    });
+    return result;
+  }
+
   @Query(() => SearchAnalyticsSummaryType)
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
@@ -259,6 +425,22 @@ export class SearchResolver {
       id: row.id,
       terms: row.terms,
       expansion: row.expansion,
+      isActive: row.isActive,
+      updatedAt: row.updatedAt,
+    };
+  }
+
+  private mapKeywordRule(row: {
+    id: string;
+    keyword: string;
+    matchTerms: string[];
+    isActive: boolean;
+    updatedAt: Date;
+  }): SearchKeywordRuleType {
+    return {
+      id: row.id,
+      keyword: row.keyword,
+      matchTerms: row.matchTerms,
       isActive: row.isActive,
       updatedAt: row.updatedAt,
     };

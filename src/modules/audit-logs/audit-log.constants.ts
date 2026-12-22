@@ -75,6 +75,11 @@ export const AuditAction = {
   SEARCH_SYNONYM_CREATED: 'search.synonym.created',
   SEARCH_SYNONYM_UPDATED: 'search.synonym.updated',
   SEARCH_SYNONYM_DELETED: 'search.synonym.deleted',
+  SEARCH_KEYWORD_RULE_CREATED: 'search.keyword_rule.created',
+  SEARCH_KEYWORD_RULE_UPDATED: 'search.keyword_rule.updated',
+  SEARCH_KEYWORD_RULE_DELETED: 'search.keyword_rule.deleted',
+  SEARCH_PRODUCT_KEYWORDS_UPDATED: 'search.product_keywords.updated',
+  SEARCH_KEYWORDS_REAPPLIED: 'search.keywords.reapplied',
   EMAIL_CONTAINER_CREATED: 'email.container.created',
   EMAIL_CONTAINER_UPDATED: 'email.container.updated',
   EMAIL_CONTAINER_DEFAULT_SET: 'email.container.default_set',
@@ -88,6 +93,11 @@ export const AuditAction = {
   STORE_REACTIVATION_REJECTED: 'store.reactivation_rejected',
   API_KEY_CREATED: 'api_key.created',
   API_KEY_REVOKED: 'api_key.revoked',
+  BLOG_POST_CREATED: 'blog.post.created',
+  BLOG_POST_UPDATED: 'blog.post.updated',
+  BLOG_POST_DELETED: 'blog.post.deleted',
+  BLOG_POST_PUBLISHED: 'blog.post.published',
+  BLOG_POST_UNPUBLISHED: 'blog.post.unpublished',
 } as const;
 
 export type AuditActionValue = (typeof AuditAction)[keyof typeof AuditAction];
@@ -110,6 +120,7 @@ export const AuditResourceType = {
   SHIPPING_PROVIDER: 'shipping_provider',
   REACTIVATION_REQUEST: 'reactivation_request',
   API_KEY: 'api_key',
+  BLOG: 'blog',
 } as const;
 
 export type AuditResourceTypeValue = (typeof AuditResourceType)[keyof typeof AuditResourceType];

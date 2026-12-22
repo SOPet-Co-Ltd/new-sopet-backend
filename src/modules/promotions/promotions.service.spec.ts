@@ -2505,3 +2505,72 @@ describe('ValidatePromotions* inputs (Decision 6)', () => {
     expect(errors.some((e) => e.property === 'subtotal')).toBe(true);
   });
 });
+
+describe('reservePromotionUsage (iss-0100 / MS-109)', () => {
+  function service(): PromotionsService {
+    return new PromotionsService({} as never, {} as never, {} as never, {} as never, {} as never);
+  }
+
+  it('rejects when the locked row is already at the global usage limit', async () => {
+    const manager = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 'promo-1',
+        usageLimit: 1,
+        usageCount: 1,
+        usagePerCustomer: 1,
+      }),
+    };
+
+    await expect(
+      service().reservePromotionUsage(manager as never, 'promo-1'),
+    ).rejects.toMatchObject({
+      response: { code: 'PROMOTION_LIMIT' },
+    });
+    expect(manager.findOne).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ lock: { mode: 'pessimistic_write' } }),
+    );
+  });
+
+  it('rejects when the same customer already used their allowance', async () => {
+    const qb = {
+      innerJoin: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getCount: jest.fn().mockResolvedValue(1),
+    };
+    const manager = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 'promo-1',
+        usageLimit: 10,
+        usageCount: 1,
+        usagePerCustomer: 1,
+      }),
+      getRepository: jest.fn().mockReturnValue({
+        createQueryBuilder: jest.fn().mockReturnValue(qb),
+      }),
+    };
+
+    await expect(
+      service().reservePromotionUsage(manager as never, 'promo-1', { customerId: 'cust-1' }),
+    ).rejects.toMatchObject({
+      response: { code: 'PROMOTION_CUSTOMER_LIMIT' },
+    });
+  });
+
+  it('allows the reservation when both caps still have room', async () => {
+    const manager = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 'promo-1',
+        usageLimit: 1,
+        usageCount: 0,
+        usagePerCustomer: 0,
+      }),
+    };
+
+    await expect(
+      service().reservePromotionUsage(manager as never, 'promo-1'),
+    ).resolves.toBeUndefined();
+  });
+});

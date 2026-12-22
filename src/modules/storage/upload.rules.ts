@@ -48,6 +48,7 @@ export const FOLDER_UPLOAD_RULES: Record<UploadFolder, FolderUploadRules> = {
     allowedMimeTypes: ADS_ALLOWED_MIME_TYPES,
     aspectRatio: { width: 4, height: 5, tolerance: 0.02 },
   },
+  blog: DEFAULT_RULES,
 };
 
 export function getFolderUploadRules(folder: UploadFolder): FolderUploadRules {

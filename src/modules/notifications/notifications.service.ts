@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { EmailDeliveryService } from '../email/email-delivery.service';
 import { formatOrderStatus } from '../email/email-templates';
+import { BANGKOK_ORDER_TIME_ZONE } from '../orders/order-number';
 import { Order } from '../../database/entities/order.entity';
 import { OrderItem } from '../../database/entities/order-item.entity';
 import { Customer } from '../../database/entities/customer.entity';
@@ -47,6 +48,7 @@ export class NotificationsService {
     return date.toLocaleString('th-TH', {
       dateStyle: 'long',
       timeStyle: 'short',
+      timeZone: BANGKOK_ORDER_TIME_ZONE,
     });
   }
 
@@ -161,12 +163,28 @@ export class NotificationsService {
     }
 
     const orderUrl = this.buildCustomerOrderUrl(orderWithItems);
-    await this.emailDeliveryService.sendOrderStatusChanged(email, {
+    const emailParams = {
       orderNumber: orderWithItems.orderNumber,
       status,
       orderDate: this.formatOrderDate(orderWithItems.createdAt),
       orderUrl,
-    });
+    };
+
+    if (status === 'shipped') {
+      const shipments = (orderWithItems.items ?? []).map((item) => ({
+        storeId: item.storeId,
+        trackingNumber: item.trackingNumber,
+        fulfillmentProvider: item.fulfillmentProvider,
+        trackingUrl: item.trackingUrl,
+      }));
+      await this.emailDeliveryService.sendOrderShipped(email, {
+        ...emailParams,
+        shipments,
+      });
+      return;
+    }
+
+    await this.emailDeliveryService.sendOrderStatusChanged(email, emailParams);
   }
 
   async createUserNotification(

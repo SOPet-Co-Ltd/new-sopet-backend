@@ -5,6 +5,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { isRedisConfigured } from '../../common/utils/is-redis-configured';
 import searchConfig from '../../config/search.config';
 import { SearchSynonym } from '../../database/entities/search-synonym.entity';
+import { SearchKeywordRule } from '../../database/entities/search-keyword-rule.entity';
+import { SearchKeywordSignal } from '../../database/entities/search-keyword-signal.entity';
 import { SearchEvent } from '../../database/entities/search-event.entity';
 import { SearchSuggestionEvent } from '../../database/entities/search-suggestion-event.entity';
 import { UserSearchProfile } from '../../database/entities/user-search-profile.entity';
@@ -25,6 +27,8 @@ import { SearchResolver } from './search.resolver';
 import { SearchService } from './search.service';
 import { SearchSettingsService } from './search-settings.service';
 import { SearchSynonymService } from './search-synonym.service';
+import { SearchKeywordService } from './search-keyword.service';
+import { SearchKeywordLearnService } from './search-keyword-learn.service';
 import { SearchSuggestionsService } from './search-suggestions.service';
 import { VectorSearchSupport } from './vector-search.support';
 
@@ -55,6 +59,8 @@ const searchQueueProviders = isRedisConfigured() ? [SearchEmbeddingProcessor] : 
       Product,
       Setting,
       SearchSynonym,
+      SearchKeywordRule,
+      SearchKeywordSignal,
       SearchEvent,
       SearchSuggestionEvent,
       UserSearchProfile,
@@ -66,6 +72,8 @@ const searchQueueProviders = isRedisConfigured() ? [SearchEmbeddingProcessor] : 
     SearchRepository,
     SearchSettingsService,
     SearchSynonymService,
+    SearchKeywordService,
+    SearchKeywordLearnService,
     SearchSuggestionsService,
     SearchAnalyticsService,
     PersonalizationService,
@@ -82,6 +90,7 @@ const searchQueueProviders = isRedisConfigured() ? [SearchEmbeddingProcessor] : 
     SearchRepository,
     SearchSettingsService,
     SearchSynonymService,
+    SearchKeywordService,
     SearchSuggestionsService,
     SearchAnalyticsService,
     SearchEmbeddingQueueService,

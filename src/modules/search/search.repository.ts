@@ -15,6 +15,7 @@ import type {
   SearchMatchOptions,
 } from './search.types';
 import { VectorSearchSupport } from './vector-search.support';
+import { productSearchKeywordsMatchSql } from './search-keyword-match.util';
 import {
   lexicalNameMatchExpression,
   nameContainsExpression,
@@ -91,6 +92,28 @@ export class SearchRepository {
 
     const row = await queryBuilder.select('COUNT(product.id)', 'cnt').getRawOne<{ cnt: string }>();
     return Number(row?.cnt ?? 0);
+  }
+
+  async fetchKeywordLegIds(
+    filters: SmartSearchFilters,
+    rawQuery: string,
+    limit = DEFAULT_LEG_LIMIT,
+  ): Promise<string[]> {
+    const trimmed = rawQuery.trim();
+    if (!trimmed) {
+      return [];
+    }
+
+    const keywordClause = productSearchKeywordsMatchSql('product', ':smartKeywordRawQuery');
+    const queryBuilder = this.createPublicListingQuery('product')
+      .select('product.id', 'id')
+      .andWhere(keywordClause, { smartKeywordRawQuery: trimmed });
+
+    this.applyNonSearchListingFilters(queryBuilder, filters, 'product');
+    queryBuilder.orderBy('product.id', 'ASC').limit(limit);
+
+    const rows = await queryBuilder.getRawMany<{ id: string }>();
+    return rows.map((row) => row.id);
   }
 
   async fetchFtsLegIds(
@@ -307,28 +330,33 @@ export class SearchRepository {
       // Substring ILIKE covers Thai/English name fragments when FTS tokenization
       // (especially `simple` fallback without `thai` dictionaries) misses mid-string matches.
       const containsClause = `(${nameContainsExpression(`${alias}.name`, ':smartContainsQuery')} OR ${nameContainsExpression(`${alias}.description`, ':smartContainsQuery')})`;
+      const keywordClause = productSearchKeywordsMatchSql(alias, ':smartSearchRawQuery');
       queryBuilder
         .setParameter('smartSearchQuery', searchMatch.expandedQuery)
-        .setParameter('smartContainsQuery', `%${search.trim()}%`);
+        .setParameter('smartContainsQuery', `%${search.trim()}%`)
+        .setParameter('smartSearchRawQuery', search.trim());
 
       if (searchMatch.includeTrigram) {
         queryBuilder
           .andWhere(
-            `(${ftsClause} OR ${trigramMatchExpression(`${alias}.name`, ':smartTrigramQuery', ':smartMinSimilarity')} OR ${containsClause})`,
+            `(${ftsClause} OR ${trigramMatchExpression(`${alias}.name`, ':smartTrigramQuery', ':smartMinSimilarity')} OR ${containsClause} OR ${keywordClause})`,
           )
           .setParameter('smartTrigramQuery', searchMatch.expandedQuery)
           .setParameter('smartMinSimilarity', searchMatch.minSimilarity);
       } else {
-        queryBuilder.andWhere(`(${ftsClause} OR ${containsClause})`);
+        queryBuilder.andWhere(`(${ftsClause} OR ${containsClause} OR ${keywordClause})`);
       }
     } else if (search?.trim()) {
+      const keywordClause = productSearchKeywordsMatchSql(alias, ':smartSearchRawQuery');
       queryBuilder.andWhere(
         `(${alias}.search_vector @@ plainto_tsquery(sopet_search_ts_config(), :smartSearchQuery)
           OR ${nameContainsExpression(`${alias}.name`, ':smartContainsQuery')}
-          OR ${nameContainsExpression(`${alias}.description`, ':smartContainsQuery')})`,
+          OR ${nameContainsExpression(`${alias}.description`, ':smartContainsQuery')}
+          OR ${keywordClause})`,
         {
           smartSearchQuery: search.trim(),
           smartContainsQuery: `%${search.trim()}%`,
+          smartSearchRawQuery: search.trim(),
         },
       );
     }

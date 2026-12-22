@@ -95,6 +95,18 @@ const REGISTRY: Record<EmailTemplateKey, EmailPlaceholderInfo[]> = {
   ],
   [EmailTemplateKey.ORDER_STATUS_CHANGED]: [
     { name: 'orderNumber', trustedHtml: false, required: true, sample: 'ORD-000123' },
+    { name: 'status', trustedHtml: false, required: false, sample: 'processing' },
+    { name: 'statusLabel', trustedHtml: false, required: true, sample: 'ระหว่างดำเนินการ' },
+    { name: 'orderDate', trustedHtml: false, required: false, sample: '1 ม.ค. 2569' },
+    {
+      name: 'orderUrl',
+      trustedHtml: false,
+      required: true,
+      sample: 'https://sopet.org/user/orders/sample',
+    },
+  ],
+  [EmailTemplateKey.ORDER_SHIPPED]: [
+    { name: 'orderNumber', trustedHtml: false, required: true, sample: 'ORD-000123' },
     { name: 'status', trustedHtml: false, required: false, sample: 'shipped' },
     { name: 'statusLabel', trustedHtml: false, required: true, sample: 'จัดส่งแล้ว' },
     { name: 'orderDate', trustedHtml: false, required: false, sample: '1 ม.ค. 2569' },
@@ -103,6 +115,18 @@ const REGISTRY: Record<EmailTemplateKey, EmailPlaceholderInfo[]> = {
       trustedHtml: false,
       required: true,
       sample: 'https://sopet.org/user/orders/sample',
+    },
+    {
+      name: 'shipmentsHtml',
+      trustedHtml: true,
+      required: false,
+      sample: '<p>เลขพัสดุ: TH123456789</p>',
+    },
+    {
+      name: 'shipmentsText',
+      trustedHtml: false,
+      required: false,
+      sample: 'เลขพัสดุ: TH123456789, ขนส่ง: Kerry',
     },
   ],
   [EmailTemplateKey.VENDOR_ACCOUNT_SUSPENDED]: [

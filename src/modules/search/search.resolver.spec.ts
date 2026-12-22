@@ -60,6 +60,8 @@ describe('SearchResolver audit logging', () => {
       searchSettingsService as unknown as SearchSettingsService,
       {} as SearchSuggestionsService,
       searchSynonymService as unknown as SearchSynonymService,
+      {} as never,
+      {} as never,
       searchAnalyticsService as unknown as SearchAnalyticsService,
       {} as SearchRepository,
       auditLogsService as unknown as AuditLogsService,

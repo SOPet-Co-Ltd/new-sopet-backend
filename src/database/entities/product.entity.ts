@@ -103,6 +103,18 @@ export class Product {
   @Column({ name: 'tags', type: 'text', array: true, default: [] })
   tags!: string[];
 
+  @Column({ name: 'search_keywords', type: 'text', array: true, default: [] })
+  searchKeywords!: string[];
+
+  @Column({ name: 'search_keywords_manual', type: 'text', array: true, default: [] })
+  searchKeywordsManual!: string[];
+
+  @Column({ name: 'search_keywords_excluded', type: 'text', array: true, default: [] })
+  searchKeywordsExcluded!: string[];
+
+  @Column({ name: 'search_keywords_learned', type: 'text', array: true, default: [] })
+  searchKeywordsLearned!: string[];
+
   @Column({ name: 'warning', type: 'varchar', length: 1000, nullable: true })
   @IsOptional()
   warning!: string | null;

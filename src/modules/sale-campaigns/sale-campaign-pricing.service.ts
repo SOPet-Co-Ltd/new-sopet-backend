@@ -10,6 +10,13 @@ import {
   selectWinningCampaignItem,
 } from './sale-campaign-pricing';
 
+/** Avoid Postgres QueryFailedError (invalid uuid) becoming INTERNAL_SERVER_ERROR. */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function filterUuidProductIds(productIds: string[]): string[] {
+  return productIds.filter((id) => UUID_RE.test(id));
+}
+
 @Injectable()
 export class SaleCampaignPricingService {
   constructor(
@@ -55,7 +62,7 @@ export class SaleCampaignPricingService {
   async findActiveItemsForProducts(
     productIds: string[],
   ): Promise<Array<{ item: SaleCampaignItem; campaign: SaleCampaign }>> {
-    const uniqueIds = [...new Set(productIds.filter(Boolean))];
+    const uniqueIds = filterUuidProductIds([...new Set(productIds.filter(Boolean))]);
     if (uniqueIds.length === 0) return [];
 
     const now = new Date();

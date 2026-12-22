@@ -18,6 +18,7 @@ describe('NotificationsService', () => {
   const emailDeliveryService = {
     sendOrderPaid: jest.fn(),
     sendOrderStatusChanged: jest.fn(),
+    sendOrderShipped: jest.fn(),
   };
 
   const configService = {
@@ -140,6 +141,49 @@ describe('NotificationsService', () => {
       expect(orderRepo.findOne).not.toHaveBeenCalled();
     });
 
+    it('formats the paid email time in Asia/Bangkok when the server timezone is UTC', async () => {
+      const previousTz = process.env.TZ;
+      process.env.TZ = 'UTC';
+      try {
+        mockNoDedupeHit();
+        // 17:30 UTC is 00:30 the next calendar day in Thailand (UTC+7).
+        const paidAt = new Date('2025-07-11T17:30:00.000Z');
+        const order = {
+          id: 'order-tz',
+          orderNumber: 'ORD-TZ',
+          customerId: 'cust-1',
+          paymentMethod: 'promptpay',
+          subtotal: 100,
+          discountAmount: 0,
+          shippingFee: 0,
+          total: 100,
+          createdAt: paidAt,
+          paidAt,
+          items: [],
+        } as unknown as Order;
+        customerRepo.findOne.mockResolvedValue({
+          id: 'cust-1',
+          email: 'user@example.com',
+          fullName: 'คุณสมชาย',
+        });
+
+        await service.notifyOrderPaid(order);
+
+        expect(emailDeliveryService.sendOrderPaid).toHaveBeenCalledWith(
+          'user@example.com',
+          expect.objectContaining({
+            orderDate: '12 กรกฎาคม 2568 เวลา 00:30',
+          }),
+        );
+      } finally {
+        if (previousTz === undefined) {
+          delete process.env.TZ;
+        } else {
+          process.env.TZ = previousTz;
+        }
+      }
+    });
+
     it('creates in-app notification even when customer has no email', async () => {
       mockNoDedupeHit();
       const order = {
@@ -245,15 +289,74 @@ describe('NotificationsService', () => {
           metadata: expect.objectContaining({ status: 'shipped', orderId: 'order-1' }),
         }),
       );
-      expect(emailDeliveryService.sendOrderStatusChanged).toHaveBeenCalledWith(
+      expect(emailDeliveryService.sendOrderShipped).toHaveBeenCalledWith(
         'user@example.com',
         expect.objectContaining({
           orderNumber: 'ORD-001',
           status: 'shipped',
           orderDate: expect.any(String),
           orderUrl: 'https://store.example.com/user/orders/order-1',
+          shipments: [],
         }),
       );
+      expect(emailDeliveryService.sendOrderStatusChanged).not.toHaveBeenCalled();
+    });
+
+    it('passes tracking fields from order items to shipped email', async () => {
+      mockNoDedupeHit();
+      const order = {
+        id: 'order-1',
+        orderNumber: 'ORD-001',
+        customerId: 'cust-1',
+        guestEmail: null,
+        createdAt: new Date('2025-07-11T12:00:00.000Z'),
+        items: [
+          {
+            storeId: 'store-1',
+            trackingNumber: 'TH123',
+            fulfillmentProvider: 'Kerry',
+            trackingUrl: 'https://track.example',
+          },
+        ],
+      } as unknown as Order;
+      customerRepo.findOne.mockResolvedValue({ id: 'cust-1', email: 'user@example.com' });
+
+      await service.notifyOrderStatusChanged(order, 'shipped');
+
+      expect(emailDeliveryService.sendOrderShipped).toHaveBeenCalledWith(
+        'user@example.com',
+        expect.objectContaining({
+          shipments: [
+            expect.objectContaining({
+              storeId: 'store-1',
+              trackingNumber: 'TH123',
+              fulfillmentProvider: 'Kerry',
+              trackingUrl: 'https://track.example',
+            }),
+          ],
+        }),
+      );
+    });
+
+    it('uses generic status email for non-shipped statuses', async () => {
+      mockNoDedupeHit();
+      const order = {
+        id: 'order-1',
+        orderNumber: 'ORD-001',
+        customerId: 'cust-1',
+        guestEmail: null,
+        createdAt: new Date('2025-07-11T12:00:00.000Z'),
+        items: [],
+      } as unknown as Order;
+      customerRepo.findOne.mockResolvedValue({ id: 'cust-1', email: 'user@example.com' });
+
+      await service.notifyOrderStatusChanged(order, 'processing');
+
+      expect(emailDeliveryService.sendOrderStatusChanged).toHaveBeenCalledWith(
+        'user@example.com',
+        expect.objectContaining({ status: 'processing' }),
+      );
+      expect(emailDeliveryService.sendOrderShipped).not.toHaveBeenCalled();
     });
 
     it('uses public track URL for guest orders', async () => {
@@ -270,7 +373,7 @@ describe('NotificationsService', () => {
 
       expect(customerRepo.findOne).not.toHaveBeenCalled();
       expect(userNotificationRepo.create).not.toHaveBeenCalled();
-      expect(emailDeliveryService.sendOrderStatusChanged).toHaveBeenCalledWith(
+      expect(emailDeliveryService.sendOrderShipped).toHaveBeenCalledWith(
         'guest@example.com',
         expect.objectContaining({
           orderUrl: 'https://store.example.com/track/ORD-GUEST-1',
@@ -292,7 +395,7 @@ describe('NotificationsService', () => {
 
       await service.notifyOrderStatusChanged(order, 'shipped');
 
-      expect(emailDeliveryService.sendOrderStatusChanged).toHaveBeenCalledWith(
+      expect(emailDeliveryService.sendOrderShipped).toHaveBeenCalledWith(
         'checkout@example.com',
         expect.objectContaining({ orderNumber: 'ORD-001' }),
       );

@@ -677,6 +677,18 @@ export class OrdersService {
       for (const promotion of appliedPromotions) {
         const promoDiscount = discountsByPromotionId[promotion.id] ?? 0;
 
+        await this.promotionsService.reservePromotionUsage(
+          manager,
+          promotion.id,
+          customerId
+            ? { customerId }
+            : normalizedGuestPhone
+              ? linkedCustomerId
+                ? { customerId: linkedCustomerId, guestPhone: normalizedGuestPhone }
+                : { guestPhone: normalizedGuestPhone }
+              : undefined,
+        );
+
         await manager.save(
           PromotionUsage,
           manager.create(PromotionUsage, {
@@ -1018,6 +1030,7 @@ export class OrdersService {
     const orders = await this.orderRepository
       .createQueryBuilder('order')
       .leftJoinAndSelect('order.items', 'items', 'items.storeId = :storeId', { storeId })
+      .leftJoinAndSelect('order.shippingAddress', 'shippingAddress')
       .where('order.id IN (:...ids)', { ids })
       .select([
         'order.id',
@@ -1038,6 +1051,8 @@ export class OrdersService {
         'items.trackingNumber',
         'items.fulfillmentProvider',
         'items.trackingUrl',
+        'shippingAddress.id',
+        'shippingAddress.fullName',
       ])
       .getMany();
 

@@ -15,14 +15,19 @@ describe('email-template-registry', () => {
     }
   });
 
-  it('marks itemsHtml as the only trusted placeholder for order_paid', () => {
-    const trusted = getTrustedPlaceholderNames(EmailTemplateKey.ORDER_PAID);
-    expect(trusted).toEqual(new Set(['itemsHtml']));
+  it('marks itemsHtml and shipmentsHtml as trusted HTML placeholders', () => {
+    expect(getTrustedPlaceholderNames(EmailTemplateKey.ORDER_PAID)).toEqual(new Set(['itemsHtml']));
+    expect(getTrustedPlaceholderNames(EmailTemplateKey.ORDER_SHIPPED)).toEqual(
+      new Set(['shipmentsHtml']),
+    );
+    expect(getTrustedPlaceholderNames(EmailTemplateKey.ORDER_STATUS_CHANGED).size).toBe(0);
   });
 
-  it('has no trusted placeholders outside order_paid', () => {
+  it('has no trusted placeholders on invite and auth templates', () => {
     for (const key of EMAIL_TEMPLATE_KEYS) {
-      if (key === EmailTemplateKey.ORDER_PAID) continue;
+      if (key === EmailTemplateKey.ORDER_PAID || key === EmailTemplateKey.ORDER_SHIPPED) {
+        continue;
+      }
       expect(getTrustedPlaceholderNames(key).size).toBe(0);
     }
   });

@@ -45,6 +45,7 @@ import { RedisModule } from './modules/redis/redis.module';
 import { QueueModule } from './modules/queue/queue.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { PlatformModule } from './modules/platform/platform.module';
+import { BlogModule } from './modules/blog/blog.module';
 import { AdminTeamModule } from './modules/admin-team/admin-team.module';
 import { PublicApiModule } from './modules/public-api/public-api.module';
 import { SearchModule } from './modules/search/search.module';
@@ -118,6 +119,7 @@ import { getPostgresSslOptions } from './database/postgres-ssl.util';
     CartModule,
     StorageModule,
     PlatformModule,
+    BlogModule,
     AdminTeamModule,
     PublicApiModule,
     SearchModule,

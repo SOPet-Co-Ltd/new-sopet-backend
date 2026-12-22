@@ -18,6 +18,7 @@ import {
   EmailTemplateBrand,
   EmailTemplateResult,
   orderPaidTemplate,
+  orderShippedTemplate,
   orderStatusChangedTemplate,
   passwordResetTemplate,
   storeMemberInviteTemplate,
@@ -34,6 +35,7 @@ const FALLBACK_RENDERERS = {
   [EmailTemplateKey.EMAIL_VERIFICATION]: emailVerificationTemplate,
   [EmailTemplateKey.ORDER_PAID]: orderPaidTemplate,
   [EmailTemplateKey.ORDER_STATUS_CHANGED]: orderStatusChangedTemplate,
+  [EmailTemplateKey.ORDER_SHIPPED]: orderShippedTemplate,
   [EmailTemplateKey.VENDOR_ACCOUNT_SUSPENDED]: vendorAccountSuspendedTemplate,
 } satisfies Record<
   EmailTemplateKey,
