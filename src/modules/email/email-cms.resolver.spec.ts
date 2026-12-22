@@ -48,10 +48,10 @@ function contentTemplate() {
 }
 
 describe('EmailCmsResolver — authz', () => {
-  it('requires the admin role on the whole resolver (light authz check)', () => {
+  it('requires admin portal roles on the whole resolver (light authz check)', () => {
     const reflector = new Reflector();
     const roles = reflector.get<string[]>(ROLES_KEY, EmailCmsResolver);
-    expect(roles).toEqual(['admin']);
+    expect(roles).toEqual(['admin', 'admin_staff']);
   });
 });
 

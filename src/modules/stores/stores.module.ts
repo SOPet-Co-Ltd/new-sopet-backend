@@ -26,10 +26,12 @@ import { Order } from '../../database/entities/order.entity';
 import { OrderItem } from '../../database/entities/order-item.entity';
 import { AuditLog } from '../../database/entities/audit-log.entity';
 import { StoresResolver } from './stores.resolver';
+import { IamModule } from '../iam/iam.module';
 
 @Module({
   imports: [
     forwardRef(() => AuthModule),
+    IamModule,
     NotificationsModule,
     DashboardEventsModule,
     StorageModule,

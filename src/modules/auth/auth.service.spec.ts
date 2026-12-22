@@ -620,6 +620,20 @@ describe('AuthService', () => {
     });
   });
 
+  it('rejects refresh token for suspended admin_staff', async () => {
+    jwtService.verify.mockReturnValue({
+      sub: 'staff-1',
+      email: 'staff@test.com',
+      role: 'admin_staff',
+      type: 'refresh',
+    });
+    userRepo.findOne.mockResolvedValue({ id: 'staff-1', isActive: false });
+
+    await expect(service.refreshToken('valid-refresh')).rejects.toMatchObject({
+      response: { code: 'ACCOUNT_SUSPENDED' },
+    });
+  });
+
   it('rejects refresh token for suspended vendor', async () => {
     jwtService.verify.mockReturnValue({
       sub: 'vendor-1',

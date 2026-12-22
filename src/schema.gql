@@ -162,6 +162,7 @@ type AdminInvitationType {
   email: String!
   expiresAt: String!
   id: String!
+  role: String!
   status: String!
 }
 
@@ -259,6 +260,7 @@ type AdminTeamMemberType {
   fullName: String!
   id: String!
   isActive: Boolean!
+  role: String!
 }
 
 type AdminVendorActivityType {
@@ -943,13 +945,24 @@ type HealthStatus {
   timestamp: String!
 }
 
+type IamRoleType {
+  id: String!
+  isPreset: Boolean!
+  name: String!
+  permissionIds: [String!]!
+  presetKey: String
+}
+
 input InviteAdminInput {
+  adminRoleId: String
   email: String!
+  role: String = "admin"
 }
 
 input InviteStoreMemberInput {
   email: String!
-  role: String!
+  role: String
+  storeRoleId: String
 }
 
 input InviteVendorInput {
@@ -1159,6 +1172,7 @@ type Mutation {
   confirmGuestOrderDelivered(input: ConfirmOrderDeliveredInput!): OrderType!
   confirmOrderDelivered(input: ConfirmOrderDeliveredInput!): OrderType!
   createAddress(input: CreateAddressInput!): SavedAddressType!
+  createAdminRole(input: UpsertIamRoleInput!): IamRoleType!
   createBlogPost(input: CreateBlogPostInput!): BlogPostType!
   createBrand(input: CreateBrandInput!): BrandType!
   createCategory(input: CreateCategoryInput!): CategoryType!
@@ -1187,9 +1201,11 @@ type Mutation {
   createShippingProvider(input: CreateShippingProviderInput!): ShippingProviderType!
   createStoreApiKey(name: String!, storeId: String!): CreateStoreApiKeyPayload!
   createStoreAsAdmin(input: CreateStoreAsAdminInput!): AdminStoreType!
+  createStoreRole(input: UpsertIamRoleInput!, storeId: String): IamRoleType!
   createTag(input: CreateTagInput!): TagType!
   declineStoreInvitation(token: String!): Boolean!
   deleteAddress(id: String!): Boolean!
+  deleteAdminRole(roleId: String!): Boolean!
   deleteBlogPost(id: ID!): Boolean!
   deleteBrand(input: DeleteTaxonomyInput!): DeleteTaxonomyResultType!
   deleteCategory(input: DeleteTaxonomyInput!): DeleteTaxonomyResultType!
@@ -1211,6 +1227,7 @@ type Mutation {
   deleteSearchSynonym(id: String!): Boolean!
   deleteShippingOption(id: String!, storeId: String): Boolean!
   deleteShippingProvider(id: String!): Boolean!
+  deleteStoreRole(roleId: String!, storeId: String): Boolean!
   deleteTag(id: String!): DeleteTaxonomyResultType!
   inviteAdmin(input: InviteAdminInput!): AdminInvitationType!
   inviteStoreMember(input: InviteStoreMemberInput!, storeId: String): StoreMemberInvitationType!
@@ -1250,8 +1267,10 @@ type Mutation {
   requestPasswordReset(input: RequestPasswordResetInput!): MessagePayload!
   requestPayout: PayoutType!
   resendEmailVerification: MessagePayload!
+  resetAdminRolePreset(roleId: String!): IamRoleType!
   resetPassword(input: ResetPasswordInput!): MessagePayload!
   resetSearchAnalytics: Boolean!
+  resetStoreRolePreset(roleId: String!, storeId: String): IamRoleType!
   revokeAdminInvitation(invitationId: String!): AdminInvitationType!
   revokeStoreApiKey(id: String!, storeId: String!): Boolean!
   revokeStoreInvitation(invitationId: String!, storeId: String): StoreMemberInvitationType!
@@ -1278,6 +1297,7 @@ type Mutation {
   triggerPayout(input: TriggerPayoutInput!): PayoutType!
   unsubscribeMarketingEmail(token: String!): Boolean!
   updateAddress(id: String!, input: UpdateAddressInput!): SavedAddressType!
+  updateAdminRole(input: UpsertIamRoleInput!, roleId: String!): IamRoleType!
   updateBankTransferDetails(input: UpdateBankTransferDetailsInput!): BankTransferSettingsType!
   updateBlogPost(id: ID!, input: UpdateBlogPostInput!): BlogPostType!
   updateBrand(input: UpdateBrandInput!): BrandType!
@@ -1315,6 +1335,7 @@ type Mutation {
   updateStoreAsAdmin(input: UpdateStoreAsAdminInput!): AdminStoreType!
   updateStoreMemberRole(input: UpdateStoreMemberRoleInput!, storeId: String): StoreMemberType!
   updateStorePayout(input: UpdateStorePayoutInput!, storeId: String): MyStoreType!
+  updateStoreRole(input: UpsertIamRoleInput!, roleId: String!, storeId: String): IamRoleType!
   updateStorefrontMaintenance(input: UpdateStorefrontMaintenanceInput!): StorefrontMaintenanceType!
   updateTag(input: UpdateTagInput!): TagType!
   updateUserProfile(input: UpdateUserProfileInput!): UserProfile!
@@ -1335,6 +1356,11 @@ type MyPendingStoreInvitationType {
   storeId: String!
   storeName: String!
   token: String!
+}
+
+type MyPermissionsPayload {
+  isOwner: Boolean!
+  permissions: [String!]!
 }
 
 type MyStoreType {
@@ -1607,6 +1633,23 @@ type PendingImportedReviewIdsType {
   total: Int!
 }
 
+type PermissionCatalogType {
+  domain: String!
+  sections: [PermissionSectionType!]!
+}
+
+type PermissionDefinitionType {
+  descriptionTh: String
+  id: String!
+  labelTh: String!
+}
+
+type PermissionSectionType {
+  id: String!
+  labelTh: String!
+  permissions: [PermissionDefinitionType!]!
+}
+
 type PetTypeType {
   approvalStatus: String!
   createdAt: DateTime!
@@ -1875,7 +1918,10 @@ type Query {
   adminCustomers(limit: Int! = 20, page: Int! = 1, search: String): AdminCustomerConnection!
   adminOrder(id: String!): AdminOrder!
   adminOrders(limit: Int = 20, page: Int = 1, search: String, status: String): AdminOrderConnection!
+  adminPermissionCatalog: PermissionCatalogType!
   adminProductSearchKeywordLookup(limit: Int = 20, query: String!): [ProductSearchKeywordsType!]!
+  adminRole(roleId: String!): IamRoleType!
+  adminRoles: [IamRoleType!]!
   adminStore(id: String!): AdminStoreType!
   adminStorePayoutSummary(storeId: String!): PayoutSummaryType!
   adminStorePayouts(limit: Int = 20, page: Int = 1, storeId: String!): PayoutConnection!
@@ -1932,12 +1978,14 @@ type Query {
   marketingEmailTemplate(id: String!): MarketingEmailTemplateType!
   marketingEmailTemplates: [MarketingEmailTemplateType!]!
   me: MeResult!
+  myAdminPermissions: MyPermissionsPayload!
   myBrandProposals: [BrandType!]!
   myCategoryProposals: [CategoryType!]!
   myPendingStoreInvitations: [MyPendingStoreInvitationType!]!
   myPetTypeProposals: [PetTypeType!]!
   myReviews(limit: Int = 50, offset: Int = 0): [CustomerReviewType!]!
   myStore(storeId: String): MyStoreType!
+  myStorePermissions(storeId: String): MyPermissionsPayload!
   myStoreRequests: [StoreRequestType!]!
   myStoreShippingOptions(storeId: String): [StoreShippingOptionType!]!
   myStores: [VendorStoreType!]!
@@ -2009,11 +2057,13 @@ type Query {
   storeMembers(storeId: String): [StoreMemberType!]!
   storePayoutSummary: PayoutSummaryType!
   storePayouts(limit: Int = 20, page: Int = 1): PayoutConnection!
+  storePermissionCatalog: PermissionCatalogType!
   storeProductReviews(limit: Int = 20, page: Int = 1, ratingFilter: String, replyFilter: String, storeId: String!): StoreProductReviewConnection!
   storePromotions(limit: Int = 20, page: Int = 1, storeId: String!): PromotionConnection!
   storeReactivationRequests(storeId: String!): [StoreReactivationRequestType!]!
   storeReviewSummary(storeId: String!): StoreReviewSummaryType!
   storeReviews(limit: Int = 100, page: Int = 1, storeId: String!): [StoreProductReviewType!]!
+  storeRoles(storeId: String): [IamRoleType!]!
   storeSaleCampaigns(storeId: String!): [SaleCampaignType!]!
   storeShippingOptions(storeId: String!): [StoreShippingOptionType!]!
   storefrontMaintenance: StorefrontMaintenanceType!
@@ -2897,7 +2947,8 @@ input UpdateStoreAsAdminInput {
 
 input UpdateStoreMemberRoleInput {
   memberId: String!
-  role: String!
+  role: String
+  storeRoleId: String
 }
 
 input UpdateStorePayoutInput {
@@ -2945,6 +2996,11 @@ input UpdateVendorAsAdminInput {
 type UploadResultType {
   key: String!
   url: String!
+}
+
+input UpsertIamRoleInput {
+  name: String!
+  permissionIds: [String!]!
 }
 
 type UserProfile {

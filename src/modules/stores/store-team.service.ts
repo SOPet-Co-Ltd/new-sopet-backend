@@ -16,6 +16,8 @@ import {
 import { User, UserRole } from '../../database/entities/user.entity';
 import { Store } from '../../database/entities/store.entity';
 import { EmailDeliveryService } from '../email/email-delivery.service';
+import { StoreRolesService } from '../iam/store-roles.service';
+import { VENDOR_PRESET_KEYS } from '../iam/preset-defaults';
 
 @Injectable()
 export class StoreTeamService {
@@ -29,14 +31,48 @@ export class StoreTeamService {
     @InjectRepository(Store)
     private readonly storeRepository: Repository<Store>,
     private readonly emailDeliveryService: EmailDeliveryService,
+    private readonly storeRolesService: StoreRolesService,
   ) {}
+
+  private memberRoleToPresetKey(role: StoreMemberRole): string {
+    if (role === StoreMemberRole.MANAGER) {
+      return VENDOR_PRESET_KEYS.manager;
+    }
+    if (role === StoreMemberRole.DEVELOPER) {
+      return VENDOR_PRESET_KEYS.developer;
+    }
+    return VENDOR_PRESET_KEYS.staff;
+  }
 
   async inviteMember(
     storeId: string,
     invitedBy: string,
     email: string,
-    role: StoreMemberRole,
+    options: { role?: StoreMemberRole; storeRoleId?: string },
   ): Promise<StoreMemberInvitation> {
+    let storeRoleId = options.storeRoleId;
+    let role = options.role ?? StoreMemberRole.STAFF;
+
+    if (storeRoleId) {
+      const resolved = await this.storeRolesService.getRoleWithPermissions(storeId, storeRoleId);
+      const preset = resolved.role.presetKey;
+      role =
+        preset === VENDOR_PRESET_KEYS.manager
+          ? StoreMemberRole.MANAGER
+          : preset === VENDOR_PRESET_KEYS.developer
+            ? StoreMemberRole.DEVELOPER
+            : StoreMemberRole.STAFF;
+    } else if (options.role) {
+      const presetKey = this.memberRoleToPresetKey(options.role);
+      storeRoleId =
+        (await this.storeRolesService.resolvePresetRoleId(storeId, presetKey)) ?? undefined;
+    } else {
+      throw new BadRequestException({
+        code: 'ROLE_REQUIRED',
+        message: 'storeRoleId or role is required',
+      });
+    }
+
     if (role === StoreMemberRole.OWNER) {
       throw new BadRequestException({
         code: 'INVALID_ROLE',
@@ -83,6 +119,7 @@ export class StoreTeamService {
       invitedBy,
       email: normalizedEmail,
       role,
+      storeRoleId: storeRoleId ?? null,
       token,
       status: StoreMemberInvitationStatus.PENDING,
       expiresAt,
@@ -246,6 +283,7 @@ export class StoreTeamService {
       storeId: invitation.storeId,
       userId,
       role: invitation.role,
+      storeRoleId: invitation.storeRoleId,
     });
     const savedMember = await this.memberRepository.save(member);
 
@@ -300,12 +338,38 @@ export class StoreTeamService {
   async updateMemberRole(
     storeId: string,
     memberId: string,
-    role: StoreMemberRole,
+    options: { role?: StoreMemberRole; storeRoleId?: string },
   ): Promise<StoreMember> {
-    if (role !== StoreMemberRole.MANAGER && role !== StoreMemberRole.STAFF) {
+    let role = options.role;
+    let storeRoleId = options.storeRoleId;
+
+    if (storeRoleId) {
+      const resolved = await this.storeRolesService.getRoleWithPermissions(storeId, storeRoleId);
+      role =
+        resolved.role.presetKey === VENDOR_PRESET_KEYS.manager
+          ? StoreMemberRole.MANAGER
+          : resolved.role.presetKey === VENDOR_PRESET_KEYS.developer
+            ? StoreMemberRole.DEVELOPER
+            : StoreMemberRole.STAFF;
+    } else if (role) {
+      const presetKey = this.memberRoleToPresetKey(role);
+      storeRoleId =
+        (await this.storeRolesService.resolvePresetRoleId(storeId, presetKey)) ?? undefined;
+    } else {
+      throw new BadRequestException({
+        code: 'ROLE_REQUIRED',
+        message: 'storeRoleId or role is required',
+      });
+    }
+
+    if (
+      role !== StoreMemberRole.MANAGER &&
+      role !== StoreMemberRole.STAFF &&
+      role !== StoreMemberRole.DEVELOPER
+    ) {
       throw new BadRequestException({
         code: 'INVALID_ROLE',
-        message: 'Role must be manager or staff',
+        message: 'Role must be manager, staff, or developer',
       });
     }
 
@@ -337,6 +401,7 @@ export class StoreTeamService {
     }
 
     member.role = role;
+    member.storeRoleId = storeRoleId ?? null;
     const saved = await this.memberRepository.save(member);
     return this.memberRepository.findOneOrFail({
       where: { id: saved.id },

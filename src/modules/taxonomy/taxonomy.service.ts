@@ -159,7 +159,7 @@ export class TaxonomyService {
   }
 
   private resolveApprovalStatus(role: UserRole): TaxonomyApprovalStatus {
-    return role === UserRole.ADMIN
+    return role === UserRole.ADMIN || role === UserRole.ADMIN_STAFF || role === UserRole.MARKETING
       ? TaxonomyApprovalStatus.APPROVED
       : TaxonomyApprovalStatus.PENDING;
   }

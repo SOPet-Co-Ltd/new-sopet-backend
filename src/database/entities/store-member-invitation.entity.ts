@@ -48,6 +48,9 @@ export class StoreMemberInvitation {
   @IsEnum(StoreMemberRole)
   role!: StoreMemberRole;
 
+  @Column({ name: 'store_role_id', type: 'uuid', nullable: true })
+  storeRoleId!: string | null;
+
   @Column({ name: 'token', type: 'varchar', length: 64 })
   @IsNotEmpty()
   token!: string;

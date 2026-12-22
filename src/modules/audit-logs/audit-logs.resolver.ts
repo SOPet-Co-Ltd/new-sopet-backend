@@ -5,7 +5,7 @@ import { AdminAuditLogConnection, AdminAuditLogType } from '../../graphql/models
 import { AdminAuditLogFilterInput } from './audit-logs.inputs';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../../common/decorators';
+import { Roles, RequireAdminPermission } from '../../common/decorators';
 import { AuditLog } from '../../database/entities/audit-log.entity';
 
 function readMetadataRequestId(metadata: AuditLog['metadata']): string | null {
@@ -39,7 +39,8 @@ export class AuditLogsResolver {
 
   @Query(() => AdminAuditLogConnection)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.audit_logs.read')
   async adminAuditLogs(
     @Args('page', { type: () => Int, defaultValue: 1 }) page: number,
     @Args('limit', { type: () => Int, defaultValue: 20 }) limit: number,

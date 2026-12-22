@@ -14,6 +14,14 @@ import { mapAdminStore } from '../../graphql/models/mappers';
 
 describe('StoresService', () => {
   let service: StoresService;
+  let iamServiceMock: {
+    isPlatformOwner: jest.Mock;
+    isAdminPortalRole: jest.Mock;
+    resolveAdminPermissions: jest.Mock;
+    resolveStorePermissions: jest.Mock;
+    assertAdminPermission: jest.Mock;
+    assertStorePermission: jest.Mock;
+  };
   let storeRepository: {
     findOne: jest.Mock;
     create: jest.Mock;
@@ -95,6 +103,14 @@ describe('StoresService', () => {
     emailDeliveryService = {
       sendVendorAccountSuspended: jest.fn().mockResolvedValue(undefined),
     };
+    iamServiceMock = {
+      isPlatformOwner: jest.fn((role: string) => role === 'admin'),
+      isAdminPortalRole: jest.fn((role: string) => role === 'admin_staff' || role === 'marketing'),
+      resolveAdminPermissions: jest.fn().mockResolvedValue(new Set()),
+      resolveStorePermissions: jest.fn().mockResolvedValue(new Set()),
+      assertAdminPermission: jest.fn(),
+      assertStorePermission: jest.fn(),
+    };
 
     service = new StoresService(
       storeRepository as never,
@@ -113,6 +129,10 @@ describe('StoresService', () => {
       auditLogsService as never,
       storeSuspensionHoldService as never,
       emailDeliveryService as never,
+      iamServiceMock as never,
+      {
+        seedPresetsForStore: jest.fn().mockResolvedValue(undefined),
+      } as never,
     );
   });
 
@@ -1143,6 +1163,42 @@ describe('StoresService', () => {
           action: 'update products',
         }),
       ).resolves.toBe(storeId);
+    });
+  });
+
+  describe('developer store member permissions', () => {
+    const storeId = '11111111-1111-1111-1111-111111111111';
+    const developerId = '22222222-2222-2222-2222-222222222222';
+
+    beforeEach(() => {
+      storeRepository.findOne.mockResolvedValue({ id: storeId, ownerId: 'owner-1' });
+    });
+
+    it('allows developer API access via membership', async () => {
+      storeMemberRepository.findOne.mockResolvedValue({
+        storeId,
+        userId: developerId,
+        role: StoreMemberRole.DEVELOPER,
+      });
+      iamServiceMock.resolveStorePermissions.mockResolvedValue(new Set(['vendor.api_keys.manage']));
+
+      await expect(service.assertStoreApiAccess(developerId, storeId)).resolves.toBeUndefined();
+    });
+
+    it('rejects developer product/order writes', async () => {
+      jest.spyOn(service, 'userHasStoreAccess').mockResolvedValue(true);
+      storeMemberRepository.findOne.mockResolvedValue({
+        storeId,
+        userId: developerId,
+        role: StoreMemberRole.DEVELOPER,
+      });
+      iamServiceMock.resolveStorePermissions.mockResolvedValue(
+        new Set(['vendor.orders.read', 'vendor.products.read']),
+      );
+
+      await expect(
+        service.assertStoreSalesWriteIfVendor('vendor', developerId, storeId),
+      ).rejects.toMatchObject({ response: { code: 'DEVELOPER_READ_ONLY' } });
     });
   });
 });
