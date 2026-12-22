@@ -6,7 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { EntityManager, Repository, IsNull } from 'typeorm';
 import { PaginatedResponse } from '../../common/interfaces';
 import {
   buildAdminListPagination,
@@ -1342,9 +1342,45 @@ export class PromotionsService {
    * null when skipped or still within limit. Callers soft-preview via
    * resolveEligibilityFailure so batch never returns eligible:false with a null reason.
    */
+  /**
+   * Re-check global and per-customer caps under a row lock while the order
+   * transaction is open. Concurrent checkouts then serialize on this coupon
+   * instead of both passing the earlier unlocked read (MS-109 / iss-0100).
+   */
+  async reservePromotionUsage(
+    manager: EntityManager,
+    promotionId: string,
+    customer?: PromotionCustomerIdentity,
+  ): Promise<void> {
+    const promotion = await manager.findOne(Promotion, {
+      where: { id: promotionId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!promotion) {
+      throw new BadRequestException({ code: 'INVALID_PROMOTION', message: 'Invalid promo code' });
+    }
+    if (
+      promotion.usageLimit != null &&
+      Number(promotion.usageCount) >= Number(promotion.usageLimit)
+    ) {
+      throw new BadRequestException({
+        code: 'PROMOTION_LIMIT',
+        message: 'Promotion usage limit reached',
+      });
+    }
+    const customerUsageReason = await this.evaluateCustomerUsageLimit(promotion, customer, manager);
+    if (customerUsageReason) {
+      throw new BadRequestException({
+        code: customerUsageReason,
+        message: `Promotion not eligible: ${customerUsageReason}`,
+      });
+    }
+  }
+
   private async evaluateCustomerUsageLimit(
     promotion: Promotion,
     customer?: PromotionCustomerIdentity,
+    manager?: EntityManager,
   ): Promise<'PROMOTION_CUSTOMER_LIMIT' | null> {
     if (!promotion.usagePerCustomer || promotion.usagePerCustomer <= 0) {
       return null;
@@ -1363,7 +1399,10 @@ export class PromotionsService {
     // A phone matches guest checkout, the member account that owns it, or the
     // shipping number stored on older orders. Both identities are OR'd so a guest
     // retry still sees a coupon the same number used while logged in.
-    const qb = this.promotionUsageRepository
+    const usageRepository = manager
+      ? manager.getRepository(PromotionUsage)
+      : this.promotionUsageRepository;
+    const qb = usageRepository
       .createQueryBuilder('usage')
       .innerJoin('usage.order', 'placedOrder')
       .leftJoin('placedOrder.customer', 'usageCustomer')
