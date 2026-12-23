@@ -72,6 +72,9 @@ describe('PromotionsService', () => {
     usagePerCustomer: 1,
     usageCount: 0,
     isActive: true,
+    autoApply: false,
+    showInPromotionList: true,
+    priority: 0,
     startsAt: null,
     expiresAt: null,
     storeId: null,
@@ -2185,6 +2188,123 @@ describe('PromotionsService', () => {
       expect(andWhereSql.some((sql) => /auto_?apply/i.test(sql))).toBe(false);
       expect(mapPromotion(result[0] as never).priority).toBe(3);
       expect(mapPromotion(result[1] as never).priority).toBe(0);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // HC: hidden / private promo codes — showInPromotionList persist + list filter
+  // -------------------------------------------------------------------------
+  describe('showInPromotionList persist and map (hidden promo codes)', () => {
+    it('create defaults showInPromotionList true when omitted (HC-006)', async () => {
+      const created = { ...mockPromotion, code: 'VISIBLE10', showInPromotionList: true };
+      promotionRepository.create = jest.fn().mockReturnValue(created);
+      promotionRepository.save = jest.fn().mockResolvedValue(created);
+
+      const result = await service.create(
+        {
+          code: 'visible10',
+          name: 'Visible 10%',
+          type: PromotionType.PERCENTAGE,
+          discountValue: 10,
+        },
+        PromotionScope.PLATFORM,
+      );
+
+      expect(promotionRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ showInPromotionList: true }),
+      );
+      expect(mapPromotion(result as never).showInPromotionList).toBe(true);
+    });
+
+    it('create and update persist showInPromotionList false (HC-070)', async () => {
+      const created = {
+        ...mockPromotion,
+        code: 'SECRET50',
+        showInPromotionList: false,
+      };
+      promotionRepository.create = jest.fn().mockReturnValue(created);
+      promotionRepository.save = jest.fn().mockResolvedValue(created);
+
+      const createdResult = await service.create(
+        {
+          code: 'secret50',
+          name: 'Secret 50',
+          type: PromotionType.PERCENTAGE,
+          discountValue: 50,
+          showInPromotionList: false,
+        },
+        PromotionScope.PLATFORM,
+      );
+      expect(createdResult.showInPromotionList).toBe(false);
+
+      const existing = { ...mockPromotion, showInPromotionList: true };
+      promotionRepository.findOne.mockResolvedValue(existing);
+      promotionRepository.save = jest
+        .fn()
+        .mockImplementation((entity: typeof existing) => Promise.resolve(entity));
+
+      const updated = await service.update('promo-1', { showInPromotionList: false });
+      expect(updated.showInPromotionList).toBe(false);
+      expect(mapPromotion(updated as never).showInPromotionList).toBe(false);
+    });
+
+    it('findActive filters out hidden promos (HC-071)', async () => {
+      const visibleOnly = [{ ...mockPromotion, code: 'PUBLIC', showInPromotionList: true }];
+      const andWhere = jest.fn().mockReturnThis();
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere,
+        orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue(visibleOnly),
+      };
+      promotionRepository.createQueryBuilder = jest.fn().mockReturnValue(qb);
+
+      await service.findActive();
+
+      const andWhereSql = andWhere.mock.calls.map((c: unknown[]) => String(c[0]));
+      expect(andWhereSql.some((sql) => /show_in_promotion_list/i.test(sql))).toBe(true);
+    });
+
+    it('findActiveForStore filters out hidden promos (HC-072)', async () => {
+      const andWhere = jest.fn().mockReturnThis();
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere,
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([]),
+      };
+      promotionRepository.createQueryBuilder = jest.fn().mockReturnValue(qb);
+
+      await service.findActiveForStore('store-1');
+
+      const andWhereSql = andWhere.mock.calls.map((c: unknown[]) => String(c[0]));
+      expect(andWhereSql.some((sql) => /show_in_promotion_list/i.test(sql))).toBe(true);
+    });
+
+    it('validateCode still resolves hidden active promo by code (HC-074)', async () => {
+      const hidden = {
+        ...mockPromotion,
+        code: 'SECRET50',
+        showInPromotionList: false,
+      };
+      promotionRepository.findOne.mockResolvedValue(hidden);
+
+      const result = await service.validateCode('SECRET50', 1000);
+      expect(result.promotion.code).toBe('SECRET50');
+    });
+
+    it('findPlatform includes hidden promos for operators (HC-073)', async () => {
+      const hidden = {
+        ...mockPromotion,
+        scope: PromotionScope.PLATFORM,
+        showInPromotionList: false,
+      };
+      promotionRepository.findAndCount.mockResolvedValue([[hidden], 1]);
+
+      const result = await service.findPlatform(1, 20);
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]?.showInPromotionList).toBe(false);
     });
   });
 
