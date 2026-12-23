@@ -125,6 +125,7 @@ export class PublicApiController {
       petType: dto.petType,
       brand: dto.brand,
       images: dto.images,
+      compareAtPrice: dto.compareAtPrice,
       variants: dto.variants.map((group) => ({
         name: group.name,
         values: group.values,
@@ -133,6 +134,8 @@ export class PublicApiController {
         sku: item.sku,
         stock: item.stock,
         price: item.price,
+        barcode: item.barcode,
+        compareAtPrice: item.compareAtPrice,
         options: item.options,
       })),
     });
@@ -160,6 +163,7 @@ export class PublicApiController {
         petType: dto.petType,
         brand: dto.brand,
         images: dto.images,
+        compareAtPrice: dto.compareAtPrice,
       },
     );
     return this.withSoldCount(mapProduct(product));
@@ -222,6 +226,8 @@ export class PublicApiController {
         productId,
         stock: dto.stock,
         price: dto.price,
+        barcode: dto.barcode,
+        compareAtPrice: dto.compareAtPrice,
       },
     );
     return mapVariant(variant, Number(variant.product.basePrice ?? 0));
@@ -241,6 +247,8 @@ export class PublicApiController {
         sku: decodeURIComponent(sku),
         stock: dto.stock,
         price: dto.price,
+        barcode: dto.barcode,
+        compareAtPrice: dto.compareAtPrice,
       },
     );
     return mapVariant(variant, Number(variant.product.basePrice ?? 0));

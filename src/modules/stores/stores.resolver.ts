@@ -45,7 +45,13 @@ import {
   mapShippingProvider,
   mapUserProfile,
 } from '../../graphql/models/mappers';
-import { Public, CurrentUser, Roles, AllowSuspendedStore } from '../../common/decorators';
+import {
+  Public,
+  CurrentUser,
+  Roles,
+  AllowSuspendedStore,
+  RequireAdminPermission,
+} from '../../common/decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { AuthRateLimitGuard } from '../auth/guards/auth-rate-limit.guard';
@@ -250,7 +256,8 @@ export class StoresResolver {
 
   @Query(() => [StoreType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.read')
   async pendingStores(): Promise<StoreType[]> {
     const stores = await this.storesService.getPendingStores();
     return stores.map(mapStore);
@@ -258,7 +265,8 @@ export class StoresResolver {
 
   @Mutation(() => StoreType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.update')
   async approveStore(
     @Args('input') input: ApproveStoreInput,
     @CurrentUser('id') adminId: string,
@@ -270,7 +278,8 @@ export class StoresResolver {
 
   @Mutation(() => StoreType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.update')
   async rejectStore(
     @Args('input') input: RejectStoreInput,
     @CurrentUser('id') adminId: string,
@@ -387,7 +396,8 @@ export class StoresResolver {
 
   @Query(() => [StoreRequestType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.requests.read')
   async pendingStoreRequests(): Promise<StoreRequestType[]> {
     const requests = await this.storeRequestService.findPending();
     return requests.map(mapStoreRequest);
@@ -395,7 +405,8 @@ export class StoresResolver {
 
   @Query(() => [StoreRequestType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.requests.read')
   async adminStoreRequests(): Promise<StoreRequestType[]> {
     const requests = await this.storeRequestService.findAll();
     return requests.map(mapStoreRequest);
@@ -403,7 +414,8 @@ export class StoresResolver {
 
   @Mutation(() => StoreRequestType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.requests.review')
   async approveStoreRequest(
     @Args('id') id: string,
     @CurrentUser('id') adminId: string,
@@ -414,7 +426,8 @@ export class StoresResolver {
 
   @Mutation(() => StoreRequestType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.requests.review')
   async rejectStoreRequest(
     @Args('input') input: RejectStoreRequestInput,
     @CurrentUser('id') adminId: string,
@@ -425,7 +438,8 @@ export class StoresResolver {
 
   @Mutation(() => VendorInvitationType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.vendors.invite')
   async inviteVendor(
     @Args('input') input: InviteVendorInput,
     @CurrentUser('id') adminId: string,
@@ -474,7 +488,8 @@ export class StoresResolver {
 
   @Query(() => [VendorInvitationType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.vendors.read')
   async pendingVendorInvitations(): Promise<VendorInvitationType[]> {
     const invitations = await this.vendorInvitationService.findPending();
     return invitations.map((invitation) => ({
@@ -488,7 +503,8 @@ export class StoresResolver {
 
   @Query(() => AdminStoreConnection)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.read')
   async adminStores(
     @Args('page', { type: () => Int, nullable: true, defaultValue: 1 }) page?: number,
     @Args('limit', { type: () => Int, nullable: true, defaultValue: 20 }) limit?: number,
@@ -505,7 +521,8 @@ export class StoresResolver {
 
   @Query(() => AdminStoreType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.read')
   async adminStore(@Args('id') id: string): Promise<AdminStoreType> {
     const store = await this.storesService.findOne(id);
     return mapAdminStore(store);
@@ -513,7 +530,8 @@ export class StoresResolver {
 
   @Mutation(() => AdminStoreType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.update')
   async updateStoreAsAdmin(
     @Args('input') input: UpdateStoreAsAdminInput,
     @CurrentUser('id') adminId: string,
@@ -588,7 +606,8 @@ export class StoresResolver {
 
   @Mutation(() => AdminStoreType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.create')
   async createStoreAsAdmin(
     @Args('input') input: CreateStoreAsAdminInput,
     @CurrentUser('id') adminId: string,
@@ -621,7 +640,8 @@ export class StoresResolver {
 
   @Query(() => AdminVendorConnection)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.vendors.read')
   async adminVendors(
     @Args('page', { type: () => Int, nullable: true, defaultValue: 1 }) page?: number,
     @Args('limit', { type: () => Int, nullable: true, defaultValue: 20 }) limit?: number,
@@ -638,7 +658,8 @@ export class StoresResolver {
 
   @Query(() => AdminVendorType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.vendors.read')
   async adminVendor(@Args('id') id: string): Promise<AdminVendorType> {
     const vendor = await this.storesService.findVendorById(id);
     return mapAdminVendor(vendor);
@@ -646,7 +667,8 @@ export class StoresResolver {
 
   @Query(() => AdminVendorDetailType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.vendors.read')
   async adminVendorDetail(@Args('id') id: string): Promise<AdminVendorDetailType> {
     const vendor = await this.storesService.findVendorById(id);
     const insights = await this.storesService.getVendorInsightsForAdmin(id);
@@ -659,7 +681,8 @@ export class StoresResolver {
 
   @Mutation(() => AdminVendorType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.update')
   async updateVendorAsAdmin(
     @Args('input') input: UpdateVendorAsAdminInput,
     @CurrentUser('id') adminId: string,
@@ -729,7 +752,8 @@ export class StoresResolver {
 
   @Query(() => [StoreShippingOptionType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.read')
   async adminStoreShippingOptions(
     @Args('storeId') storeId: string,
   ): Promise<StoreShippingOptionType[]> {
@@ -739,7 +763,8 @@ export class StoresResolver {
 
   @Mutation(() => ShippingProviderType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.create')
   async createShippingProvider(
     @Args('input') input: CreateShippingProviderInput,
     @CurrentUser('id') adminId: string,
@@ -760,7 +785,8 @@ export class StoresResolver {
 
   @Mutation(() => ShippingProviderType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.update')
   async updateShippingProvider(
     @Args('id') id: string,
     @Args('input') input: UpdateShippingProviderInput,
@@ -782,7 +808,8 @@ export class StoresResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.update')
   async deleteShippingProvider(
     @Args('id') id: string,
     @CurrentUser('id') adminId: string,
@@ -802,7 +829,8 @@ export class StoresResolver {
 
   @Mutation(() => StoreShippingOptionType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.create')
   async adminCreateStoreShippingOption(
     @Args('storeId') storeId: string,
     @Args('input') input: CreateShippingOptionInput,
@@ -813,7 +841,8 @@ export class StoresResolver {
 
   @Mutation(() => StoreShippingOptionType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.update')
   async adminUpdateStoreShippingOption(
     @Args('id') id: string,
     @Args('input') input: UpdateShippingOptionInput,
@@ -824,7 +853,8 @@ export class StoresResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.update')
   async adminDeleteStoreShippingOption(@Args('id') id: string): Promise<boolean> {
     await this.shippingOptionsService.adminDelete(id);
     return true;
@@ -923,12 +953,10 @@ export class StoresResolver {
       argsStoreId,
     );
     await this.storesService.assertStoreOwnerIfVendor(role, userId, storeId);
-    const invitation = await this.storeTeamService.inviteMember(
-      storeId,
-      userId,
-      input.email,
-      input.role,
-    );
+    const invitation = await this.storeTeamService.inviteMember(storeId, userId, input.email, {
+      role: input.role,
+      storeRoleId: input.storeRoleId,
+    });
     return mapStoreMemberInvitation(invitation);
   }
 
@@ -1035,11 +1063,10 @@ export class StoresResolver {
       argsStoreId,
     );
     await this.storesService.assertStoreOwnerIfVendor(role, userId, storeId);
-    const member = await this.storeTeamService.updateMemberRole(
-      storeId,
-      input.memberId,
-      input.role,
-    );
+    const member = await this.storeTeamService.updateMemberRole(storeId, input.memberId, {
+      role: input.role,
+      storeRoleId: input.storeRoleId,
+    });
     return mapStoreMember(member);
   }
 
@@ -1120,7 +1147,8 @@ export class StoresResolver {
 
   @Mutation(() => AdminStoreType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.update')
   async verifyStoreBankAccount(
     @Args('storeId') storeId: string,
     @CurrentUser('id') adminId: string,
@@ -1132,7 +1160,8 @@ export class StoresResolver {
 
   @Mutation(() => AdminStoreType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.stores.update')
   async rejectStoreBankAccount(
     @Args('storeId') storeId: string,
     @Args('reason') reason: string,
@@ -1245,7 +1274,8 @@ export class StoresResolver {
 
   @Query(() => [StoreReactivationRequestType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.reactivation.read')
   async adminStoreReactivationRequests(
     @Args('status', { nullable: true }) status?: string,
   ): Promise<StoreReactivationRequestType[]> {
@@ -1256,7 +1286,8 @@ export class StoresResolver {
 
   @Mutation(() => StoreReactivationRequestType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.reactivation.review')
   async approveStoreReactivationRequest(
     @Args('id') id: string,
     @CurrentUser('id') adminId: string,
@@ -1281,7 +1312,8 @@ export class StoresResolver {
 
   @Mutation(() => StoreReactivationRequestType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.reactivation.review')
   async rejectStoreReactivationRequest(
     @Args('input') input: RejectStoreReactivationRequestInput,
     @CurrentUser('id') adminId: string,

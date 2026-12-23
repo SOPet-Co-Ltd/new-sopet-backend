@@ -25,7 +25,7 @@ import {
 } from '../../graphql/models/types';
 import { mapCategory, mapTag, mapPetType, mapBrand } from '../../graphql/models/mappers';
 import { DeleteTaxonomyResult, TaxonomyDeleteImpact } from './taxonomy-delete.types';
-import { CurrentUser, Public, Roles } from '../../common/decorators';
+import { CurrentUser, Public, Roles, RequireAdminPermission } from '../../common/decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -50,7 +50,11 @@ export class TaxonomyResolver {
   }
 
   private isAdminRole(role: UserRole | string): boolean {
-    return String(role) === 'admin';
+    return (
+      String(role) === 'admin' ||
+      String(role) === UserRole.ADMIN_STAFF ||
+      String(role) === UserRole.MARKETING
+    );
   }
 
   private async logTaxonomyAudit(params: {
@@ -89,7 +93,8 @@ export class TaxonomyResolver {
 
   @Query(() => [CategoryType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async pendingCategories(): Promise<CategoryType[]> {
     const categories = await this.taxonomyService.findPendingCategories();
     return categories.map(mapCategory);
@@ -113,7 +118,8 @@ export class TaxonomyResolver {
 
   @Query(() => [TagType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async pendingTags(): Promise<TagType[]> {
     const tags = await this.taxonomyService.findPendingTags();
     return tags.map(mapTag);
@@ -121,7 +127,8 @@ export class TaxonomyResolver {
 
   @Query(() => [CategoryType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async rejectedCategories(): Promise<CategoryType[]> {
     const categories = await this.taxonomyService.findRejectedCategories();
     return categories.map(mapCategory);
@@ -129,7 +136,8 @@ export class TaxonomyResolver {
 
   @Query(() => [TagType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async rejectedTags(): Promise<TagType[]> {
     const tags = await this.taxonomyService.findRejectedTags();
     return tags.map(mapTag);
@@ -137,7 +145,8 @@ export class TaxonomyResolver {
 
   @Query(() => [PetTypeType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async rejectedPetTypes(): Promise<PetTypeType[]> {
     const petTypes = await this.taxonomyService.findRejectedPetTypes();
     return petTypes.map(mapPetType);
@@ -145,7 +154,8 @@ export class TaxonomyResolver {
 
   @Query(() => [BrandType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async rejectedBrands(): Promise<BrandType[]> {
     const brands = await this.taxonomyService.findRejectedBrands();
     return brands.map(mapBrand);
@@ -182,7 +192,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => CategoryType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async updateCategory(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -207,7 +218,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => CategoryType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async setCategoryImage(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -252,7 +264,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => TagType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async updateTag(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -273,7 +286,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => CategoryType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async approveCategory(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -294,7 +308,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => CategoryType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async rejectCategory(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -315,7 +330,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => TagType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async approveTag(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -336,7 +352,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => TagType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async rejectTag(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -371,7 +388,8 @@ export class TaxonomyResolver {
 
   @Query(() => [PetTypeType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async pendingPetTypes(): Promise<PetTypeType[]> {
     const petTypes = await this.taxonomyService.findPendingPetTypes();
     return petTypes.map(mapPetType);
@@ -379,7 +397,8 @@ export class TaxonomyResolver {
 
   @Query(() => [BrandType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async pendingBrands(): Promise<BrandType[]> {
     const brands = await this.taxonomyService.findPendingBrands();
     return brands.map(mapBrand);
@@ -432,7 +451,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => PetTypeType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async updatePetType(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -457,7 +477,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => PetTypeType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async setPetTypeImage(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -502,7 +523,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => BrandType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async updateBrand(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -523,7 +545,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => PetTypeType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async approvePetType(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -544,7 +567,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => PetTypeType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async rejectPetType(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -565,7 +589,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => BrandType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async approveBrand(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -586,7 +611,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => BrandType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async rejectBrand(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -607,7 +633,8 @@ export class TaxonomyResolver {
 
   @Query(() => TaxonomyDeleteImpactType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async categoryDeleteImpact(
     @Args('categoryId') categoryId: string,
   ): Promise<TaxonomyDeleteImpactType> {
@@ -616,14 +643,16 @@ export class TaxonomyResolver {
 
   @Query(() => TaxonomyDeleteImpactType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async tagDeleteImpact(@Args('tagId') tagId: string): Promise<TaxonomyDeleteImpactType> {
     return this.mapDeleteImpact(await this.taxonomyService.getTagDeleteImpact(tagId));
   }
 
   @Query(() => TaxonomyDeleteImpactType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async petTypeDeleteImpact(
     @Args('petTypeId') petTypeId: string,
   ): Promise<TaxonomyDeleteImpactType> {
@@ -632,14 +661,16 @@ export class TaxonomyResolver {
 
   @Query(() => TaxonomyDeleteImpactType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.read')
   async brandDeleteImpact(@Args('brandId') brandId: string): Promise<TaxonomyDeleteImpactType> {
     return this.mapDeleteImpact(await this.taxonomyService.getBrandDeleteImpact(brandId));
   }
 
   @Mutation(() => DeleteTaxonomyResultType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async deleteCategory(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -662,7 +693,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => DeleteTaxonomyResultType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async deleteTag(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -683,7 +715,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => DeleteTaxonomyResultType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async deletePetType(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -704,7 +737,8 @@ export class TaxonomyResolver {
 
   @Mutation(() => DeleteTaxonomyResultType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.taxonomy.write')
   async deleteBrand(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,

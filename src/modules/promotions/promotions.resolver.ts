@@ -1,7 +1,12 @@
 import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { BadRequestException, ForbiddenException, UseGuards } from '@nestjs/common';
 import { PromotionsService } from './promotions.service';
-import { Public, CurrentUser, Roles } from '../../common/decorators';
+import { Public, CurrentUser, Roles, RequireAdminPermission } from '../../common/decorators';
+import {
+  isFullPlatformAdmin,
+  isPlatformMarketingStaff,
+} from '../../common/utils/platform-roles.util';
+import { IamService } from '../iam/iam.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Promotion, PromotionScope } from '../../database/entities/promotion.entity';
@@ -35,7 +40,16 @@ export class PromotionsResolver {
     private readonly promotionsService: PromotionsService,
     private readonly storesService: StoresService,
     private readonly auditLogsService: AuditLogsService,
+    private readonly iamService: IamService,
   ) {}
+
+  private async assertPlatformPromotionWrite(userId: string, role: string): Promise<void> {
+    if (isFullPlatformAdmin(role)) {
+      return;
+    }
+    const perms = await this.iamService.resolveAdminPermissions(userId, role);
+    this.iamService.assertAdminPermission(perms, 'admin.promotions.write', false);
+  }
 
   private resolveValidatePromotionCustomer(
     customerId: string | undefined,
@@ -151,7 +165,7 @@ export class PromotionsResolver {
 
   @Query(() => PromotionGraphqlType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'vendor')
+  @Roles('admin', 'admin_staff', 'vendor')
   async promotion(
     @Args('id') id: string,
     @CurrentUser('id') userId: string,
@@ -172,7 +186,7 @@ export class PromotionsResolver {
 
   @Query(() => PromotionConnection)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'vendor')
+  @Roles('admin', 'admin_staff', 'vendor')
   async storePromotions(
     @Args('storeId') storeId: string,
     @CurrentUser('id') userId: string,
@@ -190,7 +204,8 @@ export class PromotionsResolver {
 
   @Query(() => PromotionConnection)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.promotions.read')
   async platformPromotions(
     @Args('page', { type: () => Int, nullable: true, defaultValue: 1 }) page?: number,
     @Args('limit', { type: () => Int, nullable: true, defaultValue: 20 }) limit?: number,
@@ -204,7 +219,7 @@ export class PromotionsResolver {
 
   @Mutation(() => PromotionGraphqlType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'vendor')
+  @Roles('admin', 'admin_staff', 'vendor')
   async createPromotion(
     @Args('input') input: CreatePromotionInput,
     @CurrentUser('id') userId: string,
@@ -213,7 +228,8 @@ export class PromotionsResolver {
     @CurrentUser('email') email?: string,
     @Context() context?: GraphqlContext,
   ): Promise<PromotionGraphqlType> {
-    if (role === 'admin') {
+    if (isPlatformMarketingStaff(role)) {
+      await this.assertPlatformPromotionWrite(userId, role);
       if (input.storeId?.trim()) {
         const targetStoreId = input.storeId.trim();
         await this.storesService.assertStoreExists(targetStoreId);
@@ -260,7 +276,7 @@ export class PromotionsResolver {
 
   @Mutation(() => PromotionGraphqlType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'vendor')
+  @Roles('admin', 'admin_staff', 'vendor')
   async updatePromotion(
     @Args('id') id: string,
     @Args('input') input: UpdatePromotionInput,
@@ -283,7 +299,8 @@ export class PromotionsResolver {
       this.promotionsService.assertCanManage(promotion, PromotionScope.PLATFORM);
     }
     const updated = await this.promotionsService.update(id, input);
-    if (role === 'admin') {
+    if (isPlatformMarketingStaff(role)) {
+      await this.assertPlatformPromotionWrite(userId, role);
       await this.logPromotionAudit(
         userId,
         email,
@@ -297,7 +314,7 @@ export class PromotionsResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'vendor')
+  @Roles('admin', 'admin_staff', 'vendor')
   async deletePromotion(
     @Args('id') id: string,
     @CurrentUser('id') userId: string,
@@ -319,7 +336,8 @@ export class PromotionsResolver {
       this.promotionsService.assertCanManage(promotion, PromotionScope.PLATFORM);
     }
     await this.promotionsService.softDelete(id);
-    if (role === 'admin') {
+    if (isPlatformMarketingStaff(role)) {
+      await this.assertPlatformPromotionWrite(userId, role);
       await this.logPromotionAudit(
         userId,
         email,
@@ -333,7 +351,7 @@ export class PromotionsResolver {
 
   @Mutation(() => PromotionGraphqlType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'vendor')
+  @Roles('admin', 'admin_staff', 'vendor')
   async togglePromotion(
     @Args('id') id: string,
     @Args('isActive') isActive: boolean,
@@ -356,7 +374,8 @@ export class PromotionsResolver {
       this.promotionsService.assertCanManage(promotion, PromotionScope.PLATFORM);
     }
     const updated = await this.promotionsService.toggle(id, isActive);
-    if (role === 'admin') {
+    if (isPlatformMarketingStaff(role)) {
+      await this.assertPlatformPromotionWrite(userId, role);
       await this.logPromotionAudit(
         userId,
         email,

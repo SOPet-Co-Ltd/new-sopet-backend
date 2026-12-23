@@ -38,6 +38,7 @@ import { SearchModule } from '../modules/search/search.module';
 import { AuditLogsModule } from '../modules/audit-logs/audit-logs.module';
 import { OrderAuditLogsModule } from '../modules/order-audit-logs/order-audit-logs.module';
 import { DashboardEventsModule } from '../modules/dashboard-events/dashboard-events.module';
+import { IamModule } from '../modules/iam/iam.module';
 import { GraphqlLoadersModule } from './loaders/graphql-loaders.module';
 import { GraphqlContextFactory } from './loaders/graphql-context.factory';
 
@@ -192,6 +193,7 @@ const GRAPHQL_MAX_COMPLEXITY = 1000;
     AuditLogsModule,
     OrderAuditLogsModule,
     DashboardEventsModule,
+    IamModule,
   ],
   providers: [AppGraphqlResolver],
 })

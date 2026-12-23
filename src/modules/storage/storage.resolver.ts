@@ -14,7 +14,7 @@ export class StorageResolver {
 
   @Mutation(() => UploadResultType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin', 'customer')
+  @Roles('vendor', 'admin', 'admin_staff', 'customer')
   async uploadImage(
     @Args('base64') base64: string,
     @CurrentUser('role') role: string,

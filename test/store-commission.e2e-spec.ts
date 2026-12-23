@@ -48,6 +48,7 @@ import {
 } from '../src/database/entities/promotion.entity';
 import { PromotionUsage } from '../src/database/entities/promotion-usage.entity';
 import { AuditLog } from '../src/database/entities/audit-log.entity';
+import { iamE2eEntities, iamE2eProviders } from './helpers/iam-e2e.providers';
 import {
   cleanupSeedRun,
   createSeedRunContext,
@@ -182,6 +183,7 @@ describe('store commission — mixed-cutoff payout create [integration]', () => 
           Promotion,
           PromotionUsage,
           AuditLog,
+          ...iamE2eEntities,
         ]),
         GraphQLModule.forRoot<ApolloDriverConfig>({
           driver: ApolloDriver,
@@ -193,6 +195,7 @@ describe('store commission — mixed-cutoff payout create [integration]', () => 
         PayoutsResolver,
         PayoutsService,
         StoresService,
+        ...iamE2eProviders,
         RolesGuard,
         { provide: AuditLogsService, useValue: { log: jest.fn() } },
         {
@@ -595,11 +598,13 @@ describe('store commission — admin rate edit and snapshot immutability [integr
           Promotion,
           PromotionUsage,
           AuditLog,
+          ...iamE2eEntities,
         ]),
       ],
       providers: [
         PayoutsService,
         StoresService,
+        ...iamE2eProviders,
         { provide: AuditLogsService, useValue: { log: jest.fn() } },
         {
           provide: ConfigService,

@@ -31,6 +31,10 @@ export class ProductVariant {
   @IsNotEmpty()
   sku!: string;
 
+  @Column({ name: 'barcode', type: 'varchar', length: 64, nullable: true })
+  @IsOptional()
+  barcode!: string | null;
+
   @Column({ name: 'options', type: 'jsonb', default: {} })
   options!: Record<string, string>; // e.g., { "size": "M", "color": "Red" }
 

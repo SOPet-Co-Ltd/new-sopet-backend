@@ -2,7 +2,7 @@ import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { CurrentUser, Public, Roles } from '../../common/decorators';
+import { CurrentUser, Public, Roles, RequireAdminPermission } from '../../common/decorators';
 import { SearchAnalyticsService } from './search-analytics.service';
 import { SearchRepository } from './search.repository';
 import { SearchSettingsService } from './search-settings.service';
@@ -92,7 +92,8 @@ export class SearchResolver {
 
   @Query(() => SearchRankingWeightsType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.read')
   async searchRankingWeights(): Promise<SearchRankingWeightsType> {
     const weights = await this.searchSettingsService.getRankingWeights();
     return this.mapWeights(weights);
@@ -100,7 +101,8 @@ export class SearchResolver {
 
   @Mutation(() => SearchRankingWeightsType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.write')
   async updateSearchRankingWeights(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -123,7 +125,8 @@ export class SearchResolver {
 
   @Query(() => [SearchSynonymType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.read')
   async searchSynonyms(): Promise<SearchSynonymType[]> {
     const rows = await this.searchSynonymService.findAll();
     return rows.map((row) => this.mapSynonym(row));
@@ -131,7 +134,8 @@ export class SearchResolver {
 
   @Mutation(() => SearchSynonymType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.write')
   async createSearchSynonym(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -154,7 +158,8 @@ export class SearchResolver {
 
   @Mutation(() => SearchSynonymType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.write')
   async updateSearchSynonym(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -178,7 +183,8 @@ export class SearchResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.write')
   async deleteSearchSynonym(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -200,7 +206,8 @@ export class SearchResolver {
 
   @Query(() => [SearchKeywordRuleType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.read')
   async searchKeywordRules(): Promise<SearchKeywordRuleType[]> {
     const rows = await this.searchKeywordService.findAll();
     return rows.map((row) => this.mapKeywordRule(row));
@@ -208,7 +215,8 @@ export class SearchResolver {
 
   @Mutation(() => SearchKeywordRuleType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.write')
   async createSearchKeywordRule(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -231,7 +239,8 @@ export class SearchResolver {
 
   @Mutation(() => SearchKeywordRuleType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.write')
   async updateSearchKeywordRule(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -255,7 +264,8 @@ export class SearchResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.write')
   async deleteSearchKeywordRule(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -277,7 +287,8 @@ export class SearchResolver {
 
   @Query(() => ProductSearchKeywordsType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.read')
   async productSearchKeywords(
     @Args('productId') productId: string,
   ): Promise<ProductSearchKeywordsType> {
@@ -286,7 +297,8 @@ export class SearchResolver {
 
   @Query(() => [ProductSearchKeywordsType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.read')
   async adminProductSearchKeywordLookup(
     @Args('query') query: string,
     @Args('limit', { type: () => Int, nullable: true, defaultValue: 20 }) limit?: number,
@@ -296,7 +308,8 @@ export class SearchResolver {
 
   @Mutation(() => ProductSearchKeywordsType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.write')
   async updateProductSearchKeywords(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -320,7 +333,8 @@ export class SearchResolver {
 
   @Mutation(() => ReapplySearchKeywordsResultType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.write')
   async reapplySearchKeywords(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -342,7 +356,8 @@ export class SearchResolver {
 
   @Query(() => SearchAnalyticsSummaryType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.read')
   async searchAnalyticsSummary(
     @Args('fromDate', { nullable: true }) fromDate?: Date,
     @Args('toDate', { nullable: true }) toDate?: Date,
@@ -352,7 +367,8 @@ export class SearchResolver {
 
   @Query(() => [SearchAnalyticsQueryRowType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.read')
   async searchAnalyticsTopQueries(
     @Args('fromDate', { nullable: true }) fromDate?: Date,
     @Args('toDate', { nullable: true }) toDate?: Date,
@@ -363,7 +379,8 @@ export class SearchResolver {
 
   @Query(() => [SearchAnalyticsQueryRowType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.read')
   async searchAnalyticsZeroResultQueries(
     @Args('fromDate', { nullable: true }) fromDate?: Date,
     @Args('toDate', { nullable: true }) toDate?: Date,
@@ -374,7 +391,8 @@ export class SearchResolver {
 
   @Query(() => [SearchSuggestionCtrRowType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.read')
   async searchAnalyticsSuggestionCtr(
     @Args('fromDate', { nullable: true }) fromDate?: Date,
     @Args('toDate', { nullable: true }) toDate?: Date,
@@ -384,7 +402,8 @@ export class SearchResolver {
 
   @Query(() => String)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.read')
   async exportSearchAnalyticsCsv(
     @Args('fromDate', { nullable: true }) fromDate?: Date,
     @Args('toDate', { nullable: true }) toDate?: Date,
@@ -394,7 +413,8 @@ export class SearchResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.search.write')
   async resetSearchAnalytics(): Promise<boolean> {
     await this.searchAnalyticsService.resetAll();
     return true;

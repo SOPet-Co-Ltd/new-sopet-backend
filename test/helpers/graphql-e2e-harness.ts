@@ -39,6 +39,7 @@ import { ShippingOptionsService } from '../../src/modules/stores/shipping-option
 import { StoreSuspensionHoldService } from '../../src/modules/orders/store-suspension-hold.service';
 import { EmailDeliveryService } from '../../src/modules/email/email-delivery.service';
 import { createTypeOrmTestOptions } from './typeorm-test.config';
+import { iamE2eEntities, iamE2eProviders } from './iam-e2e.providers';
 
 export interface SearchTaxonomyGraphqlE2eHarness {
   app: INestApplication;
@@ -162,6 +163,7 @@ export async function createSearchTaxonomyGraphqlE2eHarness(): Promise<SearchTax
         OrderItem,
         CartItem,
         AuditLog,
+        ...iamE2eEntities,
       ]),
       GraphQLModule.forRoot<ApolloDriverConfig>({
         driver: ApolloDriver,
@@ -174,6 +176,7 @@ export async function createSearchTaxonomyGraphqlE2eHarness(): Promise<SearchTax
       ProductsResolver,
       ProductsService,
       StoresService,
+      ...iamE2eProviders,
       TaxonomyResolver,
       TaxonomyService,
       GraphqlContextFactory,

@@ -53,6 +53,8 @@ import { HealthModule } from './modules/health/health.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { OrderAuditLogsModule } from './modules/order-audit-logs/order-audit-logs.module';
 import { McpModule } from './modules/mcp/mcp.module';
+import { IamModule } from './modules/iam/iam.module';
+import { PermissionsGuard } from './modules/iam/guards/permissions.guard';
 import { getPostgresSslOptions } from './database/postgres-ssl.util';
 
 @Module({
@@ -128,6 +130,7 @@ import { getPostgresSslOptions } from './database/postgres-ssl.util';
     AuditLogsModule,
     OrderAuditLogsModule,
     McpModule,
+    IamModule,
   ],
   providers: [
     // Global exception filter
@@ -163,6 +166,10 @@ import { getPostgresSslOptions } from './database/postgres-ssl.util';
     {
       provide: APP_GUARD,
       useClass: RolesGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: PermissionsGuard,
     },
     // Global store-suspension guard (runs after JwtAuthGuard populates the user)
     {

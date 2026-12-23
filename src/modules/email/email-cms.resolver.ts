@@ -1,6 +1,6 @@
 import { UseGuards } from '@nestjs/common';
 import { Args, Context, ID, Mutation, Query, Resolver } from '@nestjs/graphql';
-import { CurrentUser, Roles } from '../../common/decorators';
+import { CurrentUser, Roles, RequireAdminPermission } from '../../common/decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { EmailContainer } from '../../database/entities/email-container.entity';
@@ -62,7 +62,7 @@ function mapContentTemplate(
 /** Admin-only Email CMS surface (Design Doc § GraphQL Admin API Sketch). */
 @Resolver()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('admin')
+@Roles('admin', 'admin_staff')
 export class EmailCmsResolver {
   constructor(
     private readonly emailCmsService: EmailCmsService,
@@ -70,12 +70,14 @@ export class EmailCmsResolver {
   ) {}
 
   @Query(() => [EmailContainerType])
+  @RequireAdminPermission('admin.email_cms.read')
   async emailContainers(): Promise<EmailContainerType[]> {
     const containers = await this.emailCmsService.listContainers();
     return containers.map((c) => mapContainer(c));
   }
 
   @Query(() => EmailContainerType, { nullable: true })
+  @RequireAdminPermission('admin.email_cms.read')
   async emailContainer(
     @Args('id', { type: () => ID }) id: string,
   ): Promise<EmailContainerType | null> {
@@ -84,12 +86,14 @@ export class EmailCmsResolver {
   }
 
   @Query(() => [EmailContentTemplateType])
+  @RequireAdminPermission('admin.email_cms.read')
   async emailContentTemplates(): Promise<EmailContentTemplateType[]> {
     const templates = await this.emailCmsService.listContentTemplates();
     return templates.map((t) => mapContentTemplate(t));
   }
 
   @Query(() => EmailContentTemplateType, { nullable: true })
+  @RequireAdminPermission('admin.email_cms.read')
   async emailContentTemplate(
     @Args('id', { type: () => ID }) id: string,
   ): Promise<EmailContentTemplateType | null> {
@@ -98,6 +102,7 @@ export class EmailCmsResolver {
   }
 
   @Query(() => EmailContentTemplateType, { nullable: true })
+  @RequireAdminPermission('admin.email_cms.read')
   async emailContentTemplateByKey(
     @Args('key', { type: () => EmailTemplateKey }) key: EmailTemplateKey,
   ): Promise<EmailContentTemplateType | null> {
@@ -106,6 +111,7 @@ export class EmailCmsResolver {
   }
 
   @Mutation(() => EmailContainerType)
+  @RequireAdminPermission('admin.email_cms.write')
   async createEmailContainer(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -127,6 +133,7 @@ export class EmailCmsResolver {
   }
 
   @Mutation(() => EmailContainerType)
+  @RequireAdminPermission('admin.email_cms.write')
   async updateEmailContainer(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -149,6 +156,7 @@ export class EmailCmsResolver {
   }
 
   @Mutation(() => EmailContainerType)
+  @RequireAdminPermission('admin.email_cms.write')
   async setDefaultEmailContainer(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -170,6 +178,7 @@ export class EmailCmsResolver {
   }
 
   @Mutation(() => EmailContentTemplateType)
+  @RequireAdminPermission('admin.email_cms.write')
   async updateEmailContentTemplate(
     @CurrentUser('id') adminId: string,
     @CurrentUser('email') adminEmail: string | undefined,
@@ -193,6 +202,7 @@ export class EmailCmsResolver {
   }
 
   @Mutation(() => EmailPreviewResultType)
+  @RequireAdminPermission('admin.email_cms.write')
   async previewEmailContentTemplate(
     @Args('input') input: PreviewEmailContentTemplateInput,
   ): Promise<EmailPreviewResultType> {
@@ -200,6 +210,7 @@ export class EmailCmsResolver {
   }
 
   @Mutation(() => Boolean)
+  @RequireAdminPermission('admin.email_cms.write')
   async sendTestEmailContentTemplate(
     @Args('input') input: SendTestEmailContentTemplateInput,
     @CurrentUser('email') adminEmail: string,

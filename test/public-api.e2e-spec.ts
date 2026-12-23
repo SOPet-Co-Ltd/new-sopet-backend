@@ -698,6 +698,8 @@ describe('Public API products (e2e)', () => {
         productId: 'prod-1',
         stock: 20,
         price: 549,
+        barcode: undefined,
+        compareAtPrice: undefined,
       },
     );
   });
@@ -712,6 +714,42 @@ describe('Public API products (e2e)', () => {
         sku: 'TEST-CHK-001',
         stock: 7,
         price: undefined,
+        barcode: undefined,
+        compareAtPrice: undefined,
+      },
+    );
+  });
+
+  it('PATCH /products/:productId/variants/:variantId updates barcode only', async () => {
+    await authPatch('/products/prod-1/variants/var-1', { barcode: '8850123456789' }).expect(200);
+
+    expect(productsService.updateVariantStockPriceForPublicApi).toHaveBeenCalledWith(
+      storeId,
+      'user-1',
+      {
+        variantId: 'var-1',
+        productId: 'prod-1',
+        stock: undefined,
+        price: undefined,
+        barcode: '8850123456789',
+        compareAtPrice: undefined,
+      },
+    );
+  });
+
+  it('PATCH /products/:productId/variants/:variantId updates compareAtPrice only', async () => {
+    await authPatch('/products/prod-1/variants/var-1', { compareAtPrice: 599 }).expect(200);
+
+    expect(productsService.updateVariantStockPriceForPublicApi).toHaveBeenCalledWith(
+      storeId,
+      'user-1',
+      {
+        variantId: 'var-1',
+        productId: 'prod-1',
+        stock: undefined,
+        price: undefined,
+        barcode: undefined,
+        compareAtPrice: 599,
       },
     );
   });

@@ -1,6 +1,6 @@
 import { IsOptional, IsString, IsNumber, IsEnum, Min, Length, IsArray } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ProductStatus } from '../../../database/entities/product.entity';
+import { ProductListingKind, ProductStatus } from '../../../database/entities/product.entity';
 
 export class UpdateProductDto {
   @ApiPropertyOptional({
@@ -40,7 +40,7 @@ export class UpdateProductDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
-  compareAtPrice?: number;
+  compareAtPrice?: number | null;
 
   @ApiPropertyOptional({
     description: 'Publication status of the product',
@@ -50,6 +50,15 @@ export class UpdateProductDto {
   @IsOptional()
   @IsEnum(ProductStatus)
   status?: ProductStatus;
+
+  @ApiPropertyOptional({
+    description: 'Public browse visibility; special products are search-only',
+    enum: ProductListingKind,
+    example: ProductListingKind.NORMAL,
+  })
+  @IsOptional()
+  @IsEnum(ProductListingKind)
+  listingKind?: ProductListingKind;
 
   @ApiPropertyOptional({
     description: 'Category name',

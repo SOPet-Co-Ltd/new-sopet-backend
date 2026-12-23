@@ -19,9 +19,15 @@ export class InviteStoreMemberInput {
   @IsEmail()
   email!: string;
 
-  @Field()
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsUUID()
+  storeRoleId?: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
   @IsEnum(StoreMemberRole)
-  role!: StoreMemberRole;
+  role?: StoreMemberRole;
 }
 
 @InputType()
@@ -52,9 +58,15 @@ export class UpdateStoreMemberRoleInput {
   @IsUUID()
   memberId!: string;
 
-  @Field()
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsUUID()
+  storeRoleId?: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
   @IsEnum(StoreMemberRole)
-  role!: StoreMemberRole;
+  role?: StoreMemberRole;
 }
 
 @InputType()

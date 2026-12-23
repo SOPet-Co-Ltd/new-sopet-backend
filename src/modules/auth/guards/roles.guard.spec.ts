@@ -66,6 +66,19 @@ describe('RolesGuard', () => {
     expect(guard.canActivate(contextFor({ role: 'customer' }))).toBe(true);
   });
 
+  it('allows marketing when @Roles includes marketing', () => {
+    jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
+      if (key === IS_PUBLIC_KEY) return false;
+      if (key === ROLES_KEY) return ['admin', 'marketing'];
+      return undefined;
+    });
+    jest.spyOn(GqlExecutionContext, 'create').mockReturnValue({
+      getContext: () => ({ req: { user: { role: 'marketing' } } }),
+    } as never);
+
+    expect(guard.canActivate(contextFor({ role: 'marketing' }))).toBe(true);
+  });
+
   it('denies non-matching role', () => {
     jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key) => {
       if (key === IS_PUBLIC_KEY) return false;

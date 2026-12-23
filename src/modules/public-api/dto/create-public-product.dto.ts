@@ -63,6 +63,16 @@ export class PublicVariantItemDto {
   @Length(1, 100)
   sku!: string;
 
+  @ApiPropertyOptional({
+    description: 'Optional product barcode (บาร์โค้ดสินค้า); duplicates allowed',
+    example: '8851234567890',
+    maxLength: 64,
+  })
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  barcode?: string;
+
   @ApiProperty({
     description: 'Inventory quantity in stock (จำนวนสต็อก)',
     example: 120,
@@ -80,6 +90,17 @@ export class PublicVariantItemDto {
   @IsNumber()
   @Min(0)
   price!: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Original / compare-at price in THB for strikethrough on this SKU (falls back to product compareAtPrice when omitted)',
+    example: 599,
+    minimum: 0,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  compareAtPrice?: number;
 
   @ApiProperty({
     description:
@@ -192,6 +213,17 @@ export class CreatePublicProductDto {
   @ArrayMaxSize(PUBLIC_API_MAX_PRODUCT_IMAGES)
   @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { each: true })
   images?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Product-level original / compare-at price in THB (fallback strikethrough when a variant has no compareAtPrice)',
+    example: 599,
+    minimum: 0,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  compareAtPrice?: number;
 
   @ApiProperty({
     description:

@@ -41,6 +41,7 @@ import { assertPositiveSellPrice } from './sell-price';
 import { SearchService } from '../search/search.service';
 import { SearchKeywordService } from '../search/search-keyword.service';
 import { productSearchKeywordsMatchSql } from '../search/search-keyword-match.util';
+import { applyPublicListingKindFilter } from './product-listing-kind.util';
 import { SearchEmbeddingQueueService } from '../search/embedding/search-embedding-queue.service';
 import { StorageService } from '../storage/storage.service';
 import { PUBLIC_API_MAX_PRODUCT_IMAGES } from '../storage/upload.rules';
@@ -59,8 +60,11 @@ type SyncVariantItem = {
   price?: number;
   priceModifier?: number;
   compareAtPrice?: number | null;
+  barcode?: string | null;
   attributes: Record<string, string>;
 };
+
+const MAX_VARIANT_BARCODE_LENGTH = 64;
 
 export type BatchPublishProductFailure = {
   productId: string;
@@ -150,6 +154,14 @@ export class ProductsService {
   ): Promise<void> {
     // Admin may act on any existing store (including suspended). Vendors keep
     // membership + live suspension checks.
+    if (action !== 'access') {
+      await this.storesService.assertStoreSalesWriteIfVendor(role, userId, storeId);
+      await this.storesService.assertActorStoreAccess(role, userId, storeId, {
+        requireActive: role === 'admin' ? false : requireActive,
+        action,
+      });
+      return;
+    }
     await this.storesService.assertActorStoreAccess(role, userId, storeId, {
       requireActive: role === 'admin' ? false : requireActive,
       action,
@@ -364,11 +376,14 @@ export class ProductsService {
       petType?: string;
       brand?: string;
       images?: string[];
+      compareAtPrice?: number;
       variants: Array<{ name: string; values: string[] }>;
       variantItems: Array<{
         sku: string;
         stock: number;
         price: number;
+        barcode?: string;
+        compareAtPrice?: number;
         options: Record<string, string>;
       }>;
     },
@@ -507,6 +522,7 @@ export class ProductsService {
       expiryDate: input.expiryDate,
       status: ProductStatus.DRAFT,
       basePrice,
+      compareAtPrice: input.compareAtPrice,
       categoryId,
       tagIds,
       petTypeId,
@@ -525,6 +541,8 @@ export class ProductsService {
         sku: item.sku,
         stockQuantity: item.stock,
         priceModifier: item.price - basePrice,
+        barcode: item.barcode,
+        compareAtPrice: item.compareAtPrice,
         attributes: options,
       });
     }
@@ -773,6 +791,8 @@ export class ProductsService {
     if (maxPrice !== undefined) {
       queryBuilder.andWhere('product.basePrice <= :maxPrice', { maxPrice });
     }
+
+    applyPublicListingKindFilter(queryBuilder, 'product', { search, allStatuses });
   }
 
   private applyProductSorting(
@@ -1485,7 +1505,7 @@ export class ProductsService {
       });
     }
 
-    const { name, attributes, priceModifier, sku, stockQuantity, compareAtPrice } =
+    const { name, attributes, priceModifier, sku, stockQuantity, compareAtPrice, barcode } =
       createVariantDto;
 
     const variant = this.variantRepository.create({
@@ -1494,6 +1514,7 @@ export class ProductsService {
       stockQuantity,
       priceAdjustment: priceModifier ?? 0,
       compareAtPrice: compareAtPrice ?? null,
+      barcode: this.normalizeVariantBarcode(barcode),
       options: this.buildVariantOptions(name, attributes),
     });
 
@@ -1527,11 +1548,14 @@ export class ProductsService {
       role,
     );
 
-    const { name, attributes, priceModifier, sku, stockQuantity, compareAtPrice } =
+    const { name, attributes, priceModifier, sku, stockQuantity, compareAtPrice, barcode } =
       updateVariantDto;
 
     if (sku !== undefined) {
       variant.sku = sku;
+    }
+    if (barcode !== undefined) {
+      variant.barcode = this.normalizeVariantBarcode(barcode);
     }
     if (stockQuantity !== undefined) {
       variant.stockQuantity = stockQuantity;
@@ -1584,6 +1608,7 @@ export class ProductsService {
       petType?: string;
       brand?: string;
       images?: string[];
+      compareAtPrice?: number | null;
     },
   ): Promise<Product> {
     this.assertPublicPatchHasFields(input);
@@ -1628,6 +1653,7 @@ export class ProductsService {
       input.tags,
       input.petType,
       input.brand,
+      input.compareAtPrice,
     ].some((value) => value !== undefined);
 
     if (hasInfoFields) {
@@ -1640,6 +1666,7 @@ export class ProductsService {
         tagIds,
         petTypeId,
         brandId,
+        compareAtPrice: input.compareAtPrice,
       });
     } else {
       await this.assertStoreAccess(userId, storeId, 'update products');
@@ -1665,12 +1692,19 @@ export class ProductsService {
       productId?: string;
       stock?: number;
       price?: number;
+      barcode?: string;
+      compareAtPrice?: number | null;
     },
   ): Promise<ProductVariant> {
-    if (input.stock === undefined && input.price === undefined) {
+    if (
+      input.stock === undefined &&
+      input.price === undefined &&
+      input.barcode === undefined &&
+      input.compareAtPrice === undefined
+    ) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'At least one of stock or price is required',
+        message: 'At least one of stock, price, barcode, or compareAtPrice is required',
       });
     }
 
@@ -1690,8 +1724,31 @@ export class ProductsService {
       const basePrice = Number(variant.product.basePrice ?? 0);
       variant.priceAdjustment = input.price - basePrice;
     }
+    if (input.barcode !== undefined) {
+      variant.barcode = this.normalizeVariantBarcode(input.barcode);
+    }
+    if (input.compareAtPrice !== undefined) {
+      variant.compareAtPrice = input.compareAtPrice;
+    }
 
     return this.variantRepository.save(variant);
+  }
+
+  private normalizeVariantBarcode(value: string | null | undefined): string | null {
+    if (value === undefined || value === null) {
+      return null;
+    }
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      return null;
+    }
+    if (trimmed.length > MAX_VARIANT_BARCODE_LENGTH) {
+      throw new BadRequestException({
+        code: 'BARCODE_TOO_LONG',
+        message: `Barcode must be at most ${MAX_VARIANT_BARCODE_LENGTH} characters`,
+      });
+    }
+    return trimmed;
   }
 
   private assertPublicPatchHasFields(input: Record<string, unknown>): void {
@@ -1894,6 +1951,9 @@ export class ProductsService {
         if (item.compareAtPrice !== undefined) {
           variant.compareAtPrice = item.compareAtPrice;
         }
+        if (item.barcode !== undefined) {
+          variant.barcode = this.normalizeVariantBarcode(item.barcode);
+        }
         variant.options = options;
         variant.retiredAt = null;
         savedVariants.push(await this.variantRepository.save(variant));
@@ -1917,6 +1977,7 @@ export class ProductsService {
         stockQuantity: item.stockQuantity,
         priceAdjustment,
         compareAtPrice: item.compareAtPrice ?? null,
+        barcode: item.barcode !== undefined ? this.normalizeVariantBarcode(item.barcode) : null,
         options,
         retiredAt: null,
       });

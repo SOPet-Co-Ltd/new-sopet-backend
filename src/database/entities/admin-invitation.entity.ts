@@ -11,6 +11,12 @@ import {
 import { IsEmail, IsEnum, IsNotEmpty } from 'class-validator';
 import { User } from './user.entity';
 
+/** Platform staff role granted when the invitation is accepted (not vendor). */
+export enum AdminInvitationPlatformRole {
+  ADMIN = 'admin',
+  MARKETING = 'marketing',
+}
+
 export enum AdminInvitationStatus {
   PENDING = 'pending',
   ACCEPTED = 'accepted',
@@ -36,6 +42,18 @@ export class AdminInvitation {
   @Column({ name: 'invited_by', type: 'uuid' })
   @IsNotEmpty()
   invitedBy!: string;
+
+  @Column({
+    name: 'role',
+    type: 'enum',
+    enum: AdminInvitationPlatformRole,
+    default: AdminInvitationPlatformRole.ADMIN,
+  })
+  @IsEnum(AdminInvitationPlatformRole)
+  role!: AdminInvitationPlatformRole;
+
+  @Column({ name: 'admin_role_id', type: 'uuid', nullable: true })
+  adminRoleId!: string | null;
 
   @Column({
     name: 'status',

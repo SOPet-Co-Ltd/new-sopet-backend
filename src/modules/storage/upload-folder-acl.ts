@@ -4,7 +4,7 @@ export const CUSTOMER_UPLOAD_FOLDERS: readonly UploadFolder[] = ['profiles', 're
 export const VENDOR_UPLOAD_FOLDERS: readonly UploadFolder[] = ['products', 'stores', 'reviews'];
 
 export function foldersAllowedForRole(role: string | undefined): readonly UploadFolder[] {
-  if (role === 'admin') {
+  if (role === 'admin' || role === 'admin_staff' || role === 'marketing') {
     return UPLOAD_FOLDERS;
   }
   if (role === 'vendor') {
