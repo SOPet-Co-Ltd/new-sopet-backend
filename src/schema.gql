@@ -652,6 +652,11 @@ input CreatePlatformSponsorInput {
   startsAt: DateTime
 }
 
+enum ProductListingKind {
+  normal
+  special
+}
+
 input CreateProductInput {
   basePrice: Float!
   brandId: String
@@ -660,6 +665,7 @@ input CreateProductInput {
   compareAtPrice: Float
   description: String
   expiryDate: String
+  listingKind: ProductListingKind
   name: String!
   petTypeId: String
   tagIds: [String!]
@@ -680,6 +686,7 @@ input CreateProductVariantInput {
 
 input CreatePromotionInput {
   autoApply: Boolean
+  showInPromotionList: Boolean
   code: String!
   conditions: String
   description: String
@@ -1810,6 +1817,7 @@ type ProductType {
   expiryDate: String
   id: String!
   images: [ProductImageType!]
+  listingKind: String!
   name: String!
   petTypeId: String
   reviewCount: Int!
@@ -1871,6 +1879,7 @@ type PromotionEligibilityResult {
 
 type PromotionType {
   autoApply: Boolean!
+  showInPromotionList: Boolean!
   code: String!
   conditions: String
   createdAt: DateTime!
@@ -2832,6 +2841,7 @@ input UpdateProductInput {
   compareAtPrice: Float
   description: String
   expiryDate: String
+  listingKind: ProductListingKind
   name: String
   petTypeId: String
   status: String
@@ -2861,6 +2871,7 @@ input UpdateProfileInput {
 
 input UpdatePromotionInput {
   autoApply: Boolean
+  showInPromotionList: Boolean
   code: String
   conditions: String
   description: String

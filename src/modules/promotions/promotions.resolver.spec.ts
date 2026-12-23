@@ -375,6 +375,7 @@ function platformPromotion(overrides: Record<string, unknown> = {}) {
     usageCount: 0,
     isActive: true,
     autoApply: false,
+    showInPromotionList: true,
     priority: 0,
     conditions: {},
     startsAt: null,

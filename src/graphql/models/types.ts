@@ -242,6 +242,9 @@ export class ProductType {
   @Field()
   status!: string;
 
+  @Field(() => String)
+  listingKind!: string;
+
   @Field(() => String, { nullable: true })
   category?: string | null;
 
@@ -1562,6 +1565,9 @@ export class PromotionType {
 
   @Field()
   autoApply!: boolean;
+
+  @Field()
+  showInPromotionList!: boolean;
 
   @Field(() => Int)
   priority!: number;

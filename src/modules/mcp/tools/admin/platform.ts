@@ -153,6 +153,7 @@ export const adminPlatformTools: SopetToolDefinition[] = [
       expiresAt: z.string().optional(),
       isActive: z.boolean().optional(),
       autoApply: z.boolean().optional(),
+      showInPromotionList: z.boolean().optional(),
     },
     query: `
       mutation CreatePromotion($input: CreatePromotionInput!) {

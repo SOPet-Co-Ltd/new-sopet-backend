@@ -9,7 +9,7 @@ import {
   IsArray,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ProductStatus } from '../../../database/entities/product.entity';
+import { ProductListingKind, ProductStatus } from '../../../database/entities/product.entity';
 
 export class CreateProductDto {
   @ApiProperty({
@@ -59,6 +59,15 @@ export class CreateProductDto {
   @IsOptional()
   @IsEnum(ProductStatus)
   status?: ProductStatus;
+
+  @ApiPropertyOptional({
+    description: 'Public browse visibility; special products are search-only',
+    enum: ProductListingKind,
+    example: ProductListingKind.NORMAL,
+  })
+  @IsOptional()
+  @IsEnum(ProductListingKind)
+  listingKind?: ProductListingKind;
 
   @ApiPropertyOptional({
     description: 'Category name',
