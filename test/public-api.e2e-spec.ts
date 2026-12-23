@@ -23,7 +23,7 @@ import { ImportDataService } from '../src/modules/public-api/import-data.service
 import { AnalyticsService } from '../src/modules/analytics/analytics.service';
 import { ValidationPipe } from '../src/common/pipes/validation.pipe';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
-import { ProductStatus } from '../src/database/entities/product.entity';
+import { ProductListingKind, ProductStatus } from '../src/database/entities/product.entity';
 import { OrderStatus } from '../src/database/entities/order.entity';
 import { FulfillmentStatus } from '../src/database/entities/order-item.entity';
 import { ReviewSource, ReviewStatus } from '../src/database/entities/review.entity';
@@ -398,6 +398,7 @@ describe('Public API products (e2e)', () => {
 
     expect(res.body.id).toBe('prod-1');
     expect(res.body.status).toBe(ProductStatus.DRAFT);
+    expect(res.body.listingKind).toBe('normal');
     expect(res.body.variants).toHaveLength(2);
     expect(productsService.createWithVariants).toHaveBeenCalledWith(
       'user-1',
@@ -679,6 +680,39 @@ describe('Public API products (e2e)', () => {
         description: 'Updated desc',
         petType: 'แมว',
       }),
+    );
+  });
+
+  it('POST /products passes listingKind through to createWithVariants', async () => {
+    await postProducts({ ...validBody, listingKind: ProductListingKind.SPECIAL }).expect(201);
+    expect(productsService.createWithVariants).toHaveBeenCalledWith(
+      'user-1',
+      storeId,
+      expect.objectContaining({ listingKind: ProductListingKind.SPECIAL }),
+    );
+  });
+
+  it('rejects invalid listingKind on POST /products', async () => {
+    await postProducts({ ...validBody, listingKind: 'featured' }).expect(400);
+    expect(productsService.createWithVariants).not.toHaveBeenCalled();
+  });
+
+  it('PATCH /products/:productId can update listingKind only', async () => {
+    productsService.updateProductForPublicApi.mockResolvedValueOnce({
+      ...createdProduct,
+      listingKind: ProductListingKind.SPECIAL,
+    });
+
+    const res = await authPatch('/products/prod-1', {
+      listingKind: ProductListingKind.SPECIAL,
+    }).expect(200);
+
+    expect(res.body.listingKind).toBe(ProductListingKind.SPECIAL);
+    expect(productsService.updateProductForPublicApi).toHaveBeenCalledWith(
+      'prod-1',
+      storeId,
+      'user-1',
+      expect.objectContaining({ listingKind: ProductListingKind.SPECIAL }),
     );
   });
 
