@@ -1,4 +1,4 @@
-import { Product } from '../../database/entities/product.entity';
+import { Product, ProductListingKind } from '../../database/entities/product.entity';
 import { Customer } from '../../database/entities/customer.entity';
 import { User } from '../../database/entities/user.entity';
 import { ProductImage } from '../../database/entities/product-image.entity';
@@ -319,6 +319,7 @@ function mapCartProduct(product: Product): ProductType {
     basePrice,
     compareAtPrice: product.compareAtPrice != null ? Number(product.compareAtPrice) : null,
     status: product.status,
+    listingKind: product.listingKind ?? ProductListingKind.NORMAL,
     category: product.category ?? product.categoryRelation?.name ?? null,
     categoryId: product.categoryId ?? product.categoryRelation?.id ?? null,
     tags: product.tags ?? [],
@@ -399,6 +400,7 @@ export function mapProduct(product: Product): ProductType {
     basePrice,
     compareAtPrice: product.compareAtPrice != null ? Number(product.compareAtPrice) : null,
     status: product.status,
+    listingKind: product.listingKind ?? ProductListingKind.NORMAL,
     category,
     categoryId: product.categoryId ?? product.categoryRelation?.id ?? null,
     petTypeId: product.petTypeId ?? product.petTypeRelation?.id ?? null,

@@ -652,6 +652,11 @@ input CreatePlatformSponsorInput {
   startsAt: DateTime
 }
 
+enum ProductListingKind {
+  normal
+  special
+}
+
 input CreateProductInput {
   basePrice: Float!
   brandId: String
@@ -660,6 +665,7 @@ input CreateProductInput {
   compareAtPrice: Float
   description: String
   expiryDate: String
+  listingKind: ProductListingKind
   name: String!
   petTypeId: String
   tagIds: [String!]
@@ -1811,6 +1817,7 @@ type ProductType {
   expiryDate: String
   id: String!
   images: [ProductImageType!]
+  listingKind: String!
   name: String!
   petTypeId: String
   reviewCount: Int!
@@ -2834,6 +2841,7 @@ input UpdateProductInput {
   compareAtPrice: Float
   description: String
   expiryDate: String
+  listingKind: ProductListingKind
   name: String
   petTypeId: String
   status: String

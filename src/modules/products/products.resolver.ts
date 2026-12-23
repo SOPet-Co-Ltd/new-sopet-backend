@@ -11,10 +11,12 @@ import {
   Query,
   ResolveField,
   Resolver,
+  registerEnumType,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import {
   IsArray,
+  IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -53,7 +55,10 @@ import { mapImage, mapProduct, mapVariant } from '../../graphql/models/mappers';
 import { CurrentUser, Public, Roles } from '../../common/decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { ProductStatus } from '../../database/entities/product.entity';
+import { ProductListingKind, ProductStatus } from '../../database/entities/product.entity';
+import { isPublicRecommendationListingProduct } from './product-listing-kind.util';
+
+registerEnumType(ProductListingKind, { name: 'ProductListingKind' });
 import type { ProductVariantSyncImpact } from './variant-removal.types';
 
 const PUBLIC_PRODUCTS_MAX_LIMIT = 100;
@@ -155,6 +160,11 @@ export class CreateProductInput {
   @IsOptional()
   @IsString()
   expiryDate?: string;
+
+  @Field(() => ProductListingKind, { nullable: true })
+  @IsOptional()
+  @IsEnum(ProductListingKind)
+  listingKind?: ProductListingKind;
 }
 
 @InputType()
@@ -225,6 +235,11 @@ export class UpdateProductInput {
   @IsOptional()
   @IsString()
   expiryDate?: string;
+
+  @Field(() => ProductListingKind, { nullable: true })
+  @IsOptional()
+  @IsEnum(ProductListingKind)
+  listingKind?: ProductListingKind;
 }
 
 function getOptionalUserId(context: GraphqlContext): string | undefined {
@@ -357,6 +372,8 @@ export class ProductsResolver {
         }
       }
     }
+
+    products = products.filter((product) => isPublicRecommendationListingProduct(product));
 
     const excludeSet = new Set(excludeProductIds ?? []);
     products = products.filter((product) => !excludeSet.has(product.id));
@@ -594,6 +611,7 @@ export class ProductsResolver {
         brandId: input.brandId,
         warning: input.warning,
         expiryDate: input.expiryDate,
+        listingKind: input.listingKind,
       },
       role,
     );
@@ -649,6 +667,7 @@ export class ProductsResolver {
         brandId: input.brandId,
         warning: input.warning,
         expiryDate: input.expiryDate,
+        listingKind: input.listingKind,
       },
       role,
     );

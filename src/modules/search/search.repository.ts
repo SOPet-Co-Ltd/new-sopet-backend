@@ -16,6 +16,7 @@ import type {
 } from './search.types';
 import { VectorSearchSupport } from './vector-search.support';
 import { productSearchKeywordsMatchSql } from './search-keyword-match.util';
+import { applyPublicListingKindFilter } from '../products/product-listing-kind.util';
 import {
   lexicalNameMatchExpression,
   nameContainsExpression,
@@ -396,6 +397,8 @@ export class SearchRepository {
     if (maxPrice !== undefined) {
       queryBuilder.andWhere(`${alias}.basePrice <= :maxPrice`, { maxPrice });
     }
+
+    applyPublicListingKindFilter(queryBuilder, alias, { search, allStatuses });
   }
 
   applySorting(
