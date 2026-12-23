@@ -288,6 +288,11 @@ export class CreatePromotionInput {
   @IsBoolean()
   autoApply?: boolean;
 
+  @Field({ nullable: true })
+  @IsOptional()
+  @IsBoolean()
+  showInPromotionList?: boolean;
+
   @Field(() => Int, { nullable: true })
   @IsOptional()
   @IsNumber()
@@ -374,6 +379,11 @@ export class UpdatePromotionInput {
   @IsOptional()
   @IsBoolean()
   autoApply?: boolean;
+
+  @Field({ nullable: true })
+  @IsOptional()
+  @IsBoolean()
+  showInPromotionList?: boolean;
 
   @Field(() => Int, { nullable: true })
   @IsOptional()

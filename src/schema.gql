@@ -680,6 +680,7 @@ input CreateProductVariantInput {
 
 input CreatePromotionInput {
   autoApply: Boolean
+  showInPromotionList: Boolean
   code: String!
   conditions: String
   description: String
@@ -1871,6 +1872,7 @@ type PromotionEligibilityResult {
 
 type PromotionType {
   autoApply: Boolean!
+  showInPromotionList: Boolean!
   code: String!
   conditions: String
   createdAt: DateTime!
@@ -2861,6 +2863,7 @@ input UpdateProfileInput {
 
 input UpdatePromotionInput {
   autoApply: Boolean
+  showInPromotionList: Boolean
   code: String
   conditions: String
   description: String

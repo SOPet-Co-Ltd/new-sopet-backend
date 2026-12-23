@@ -6,7 +6,7 @@ import { storeGetOrderTool } from './store-order-lookup';
 const PROMOTION_FIELDS = `
   id storeId code name description type scope discountValue
   minPurchaseAmount maxDiscountAmount usageLimit usagePerCustomer usageCount
-  isActive autoApply priority conditions startsAt expiresAt createdAt
+  isActive autoApply showInPromotionList priority conditions startsAt expiresAt createdAt
 `;
 
 const SALE_CAMPAIGN_SUMMARY_FIELDS = `
@@ -272,6 +272,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
       expiresAt: z.string().optional(),
       isActive: z.boolean().optional(),
       autoApply: z.boolean().optional(),
+      showInPromotionList: z.boolean().optional(),
       minPurchaseAmount: z.number().optional(),
       maxDiscountAmount: z.number().optional(),
       usageLimit: z.number().int().optional(),
@@ -301,6 +302,7 @@ export const storeOpsTools: SopetToolDefinition[] = [
       expiresAt: z.string().optional(),
       isActive: z.boolean().optional(),
       autoApply: z.boolean().optional(),
+      showInPromotionList: z.boolean().optional(),
       minPurchaseAmount: z.number().optional(),
       maxDiscountAmount: z.number().optional(),
       usageLimit: z.number().int().optional(),

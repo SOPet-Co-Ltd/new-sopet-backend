@@ -130,7 +130,8 @@ export class PromotionsService {
       .where('promotion.is_active = true')
       .andWhere('promotion.deleted_at IS NULL')
       .andWhere('(promotion.starts_at IS NULL OR promotion.starts_at <= :now)', { now })
-      .andWhere('(promotion.expires_at IS NULL OR promotion.expires_at >= :now)', { now });
+      .andWhere('(promotion.expires_at IS NULL OR promotion.expires_at >= :now)', { now })
+      .andWhere('promotion.show_in_promotion_list = true');
 
     if (storeId) {
       qb.andWhere(
@@ -174,6 +175,7 @@ export class PromotionsService {
       .andWhere('promotion.store_id = :storeId', { storeId })
       .andWhere('(promotion.starts_at IS NULL OR promotion.starts_at <= :now)', { now })
       .andWhere('(promotion.expires_at IS NULL OR promotion.expires_at >= :now)', { now })
+      .andWhere('promotion.show_in_promotion_list = true')
       .orderBy('promotion.priority', 'DESC')
       .addOrderBy('promotion.created_at', 'DESC')
       .getMany();
@@ -255,6 +257,7 @@ export class PromotionsService {
       usagePerCustomer: input.usagePerCustomer ?? 1,
       isActive: input.isActive ?? true,
       autoApply: input.autoApply ?? false,
+      showInPromotionList: input.showInPromotionList ?? true,
       priority: input.priority ?? 0,
       conditions,
       startsAt: input.startsAt ?? null,
@@ -288,6 +291,9 @@ export class PromotionsService {
     }
     if (input.isActive !== undefined) promotion.isActive = input.isActive;
     if (input.autoApply !== undefined) promotion.autoApply = input.autoApply;
+    if (input.showInPromotionList !== undefined) {
+      promotion.showInPromotionList = input.showInPromotionList;
+    }
     if (input.priority !== undefined) promotion.priority = input.priority;
     if (input.conditions !== undefined) {
       promotion.conditions = this.parseConditions(input.conditions);
