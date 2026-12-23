@@ -104,6 +104,9 @@ export class Promotion {
   @Column({ name: 'auto_apply', type: 'boolean', default: false })
   autoApply!: boolean;
 
+  @Column({ name: 'show_in_promotion_list', type: 'boolean', default: true })
+  showInPromotionList!: boolean;
+
   @Column({ name: 'priority', type: 'integer', default: 0 })
   priority!: number;
 

@@ -1563,6 +1563,9 @@ export class PromotionType {
   @Field()
   autoApply!: boolean;
 
+  @Field()
+  showInPromotionList!: boolean;
+
   @Field(() => Int)
   priority!: number;
 

@@ -105,6 +105,7 @@ export function mapPromotion(promotion: Promotion): PromotionType {
     usageCount: promotion.usageCount,
     isActive: promotion.isActive,
     autoApply: promotion.autoApply,
+    showInPromotionList: promotion.showInPromotionList ?? true,
     priority: promotion.priority,
     conditions:
       promotion.conditions && Object.keys(promotion.conditions).length > 0
