@@ -7,7 +7,7 @@ import { SearchAnalyticsService } from '../search/search-analytics.service';
 import { SearchRepository } from '../search/search.repository';
 import { SearchSettingsService } from '../search/search-settings.service';
 import { SearchKeywordService } from '../search/search-keyword.service';
-import { ProductStatus } from '../../database/entities/product.entity';
+import { ProductListingKind, ProductStatus } from '../../database/entities/product.entity';
 import type { GraphqlContext } from '../../graphql/loaders/graphql-context.types';
 import type { ProductType } from '../../graphql/models/types';
 
@@ -245,6 +245,29 @@ describe('ProductsResolver', () => {
       );
       expect(firstResult.every((product) => product.id !== 'product-a')).toBe(true);
       expect(firstResult).toHaveLength(2);
+    });
+
+    it('excludes special listing products from recommendations', async () => {
+      const specialProduct = {
+        id: 'product-special',
+        name: 'Special Product',
+        listingKind: ProductListingKind.SPECIAL,
+      };
+      analyticsService.getPlatformTopProducts.mockResolvedValue([
+        { productId: 'product-a' },
+        { productId: 'product-special' },
+      ]);
+      productsService.findPublishedByIds.mockResolvedValue([productA, specialProduct]);
+
+      const result = await resolver.recommendedProducts(
+        5,
+        undefined,
+        undefined,
+        undefined,
+        'seed-a',
+      );
+
+      expect(result.every((product) => product.id !== 'product-special')).toBe(true);
     });
 
     it('backfills with latest published products when top products are sparse', async () => {

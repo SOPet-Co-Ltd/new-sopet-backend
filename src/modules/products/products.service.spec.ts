@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ProductsService } from './products.service';
-import { ProductStatus } from '../../database/entities/product.entity';
+import { ProductListingKind, ProductStatus } from '../../database/entities/product.entity';
 import { StoreStatus } from '../../database/entities/store.entity';
 import { VariantRemovalDisposition } from './variant-removal.types';
 
@@ -989,6 +989,93 @@ describe('ProductsService', () => {
     expect(result.items).toHaveLength(1);
     expect(result.pagination.total).toBe(1);
     expect(productRepository.find).toHaveBeenCalled();
+  });
+
+  it('excludes special products from browse listings without search', async () => {
+    const idQb = {
+      andWhere: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      setParameter: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      distinct: jest.fn().mockReturnThis(),
+      offset: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([]),
+    };
+    const countQb = {
+      andWhere: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      getRawOne: jest.fn().mockResolvedValue({ cnt: '0' }),
+    };
+    productRepository.createQueryBuilder.mockReturnValueOnce(idQb).mockReturnValueOnce(countQb);
+
+    await service.findAll({ page: 1, limit: 10 });
+
+    expect(idQb.andWhere).toHaveBeenCalledWith('product.listingKind = :normalListingKind', {
+      normalListingKind: ProductListingKind.NORMAL,
+    });
+  });
+
+  it('includes special products when search is provided', async () => {
+    const idQb = {
+      andWhere: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      setParameter: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      distinct: jest.fn().mockReturnThis(),
+      offset: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([]),
+    };
+    const countQb = {
+      andWhere: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      getRawOne: jest.fn().mockResolvedValue({ cnt: '0' }),
+    };
+    productRepository.createQueryBuilder.mockReturnValueOnce(idQb).mockReturnValueOnce(countQb);
+
+    await service.findAll({ page: 1, limit: 10, search: 'regulated' });
+
+    expect(idQb.andWhere).not.toHaveBeenCalledWith('product.listingKind = :normalListingKind', {
+      normalListingKind: ProductListingKind.NORMAL,
+    });
+  });
+
+  it('includes special products in vendor allStatuses listings', async () => {
+    const idQb = {
+      andWhere: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      setParameter: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      distinct: jest.fn().mockReturnThis(),
+      offset: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([]),
+    };
+    const countQb = {
+      andWhere: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      getRawOne: jest.fn().mockResolvedValue({ cnt: '0' }),
+    };
+    productRepository.createQueryBuilder.mockReturnValueOnce(idQb).mockReturnValueOnce(countQb);
+
+    await service.findAll({ page: 1, limit: 10, allStatuses: true, storeId: 'store-1' });
+
+    expect(idQb.andWhere).not.toHaveBeenCalledWith('product.listingKind = :normalListingKind', {
+      normalListingKind: ProductListingKind.NORMAL,
+    });
   });
 
   it('sorts price by the discounted payable price instead of basePrice', async () => {

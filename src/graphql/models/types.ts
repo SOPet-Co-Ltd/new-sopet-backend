@@ -242,6 +242,9 @@ export class ProductType {
   @Field()
   status!: string;
 
+  @Field(() => String)
+  listingKind!: string;
+
   @Field(() => String, { nullable: true })
   category?: string | null;
 

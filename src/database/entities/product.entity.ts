@@ -29,6 +29,12 @@ export enum ProductStatus {
   ARCHIVED = 'archived',
 }
 
+/** Controls public browse/recommend surfaces; `special` is search-only discovery. */
+export enum ProductListingKind {
+  NORMAL = 'normal',
+  SPECIAL = 'special',
+}
+
 @Entity('products')
 @Index(['storeId', 'slug'], { unique: true, where: 'deleted_at IS NULL' })
 @Index(['storeId', 'status'])
@@ -81,6 +87,15 @@ export class Product {
   })
   @IsEnum(ProductStatus)
   status!: ProductStatus;
+
+  @Column({
+    name: 'listing_kind',
+    type: 'enum',
+    enum: ProductListingKind,
+    default: ProductListingKind.NORMAL,
+  })
+  @IsEnum(ProductListingKind)
+  listingKind!: ProductListingKind;
 
   @Column({ name: 'category_id', type: 'uuid', nullable: true })
   @IsOptional()

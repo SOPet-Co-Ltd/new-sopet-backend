@@ -41,6 +41,7 @@ import { assertPositiveSellPrice } from './sell-price';
 import { SearchService } from '../search/search.service';
 import { SearchKeywordService } from '../search/search-keyword.service';
 import { productSearchKeywordsMatchSql } from '../search/search-keyword-match.util';
+import { applyPublicListingKindFilter } from './product-listing-kind.util';
 import { SearchEmbeddingQueueService } from '../search/embedding/search-embedding-queue.service';
 import { StorageService } from '../storage/storage.service';
 import { PUBLIC_API_MAX_PRODUCT_IMAGES } from '../storage/upload.rules';
@@ -790,6 +791,8 @@ export class ProductsService {
     if (maxPrice !== undefined) {
       queryBuilder.andWhere('product.basePrice <= :maxPrice', { maxPrice });
     }
+
+    applyPublicListingKindFilter(queryBuilder, 'product', { search, allStatuses });
   }
 
   private applyProductSorting(
