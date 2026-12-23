@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsEnum,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -13,6 +14,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { ProductListingKind } from '../../../database/entities/product.entity';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { PUBLIC_API_MAX_PRODUCT_IMAGES } from '../../storage/upload.rules';
 
@@ -130,6 +132,16 @@ export class UpdatePublicProductDto {
   @IsNumber()
   @Min(0)
   compareAtPrice?: number | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Public browse visibility. `normal` on home and recommendations; `special` is search-only.',
+    enum: ProductListingKind,
+    example: ProductListingKind.NORMAL,
+  })
+  @IsOptional()
+  @IsEnum(ProductListingKind)
+  listingKind?: ProductListingKind;
 }
 
 export class UpdatePublicVariantDto {

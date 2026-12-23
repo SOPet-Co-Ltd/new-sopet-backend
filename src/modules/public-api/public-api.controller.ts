@@ -126,6 +126,7 @@ export class PublicApiController {
       brand: dto.brand,
       images: dto.images,
       compareAtPrice: dto.compareAtPrice,
+      listingKind: dto.listingKind,
       variants: dto.variants.map((group) => ({
         name: group.name,
         values: group.values,
@@ -164,6 +165,7 @@ export class PublicApiController {
         brand: dto.brand,
         images: dto.images,
         compareAtPrice: dto.compareAtPrice,
+        listingKind: dto.listingKind,
       },
     );
     return this.withSoldCount(mapProduct(product));

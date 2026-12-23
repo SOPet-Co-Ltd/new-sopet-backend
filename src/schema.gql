@@ -652,11 +652,6 @@ input CreatePlatformSponsorInput {
   startsAt: DateTime
 }
 
-enum ProductListingKind {
-  normal
-  special
-}
-
 input CreateProductInput {
   basePrice: Float!
   brandId: String
@@ -686,7 +681,6 @@ input CreateProductVariantInput {
 
 input CreatePromotionInput {
   autoApply: Boolean
-  showInPromotionList: Boolean
   code: String!
   conditions: String
   description: String
@@ -697,6 +691,7 @@ input CreatePromotionInput {
   minPurchaseAmount: Float
   name: String!
   priority: Int
+  showInPromotionList: Boolean
   startsAt: DateTime
   storeId: String
   type: String!
@@ -1778,6 +1773,11 @@ type ProductImageType {
   sortOrder: Int!
 }
 
+enum ProductListingKind {
+  NORMAL
+  SPECIAL
+}
+
 type ProductPublishChecklistItemType {
   complete: Boolean!
   key: String!
@@ -1879,7 +1879,6 @@ type PromotionEligibilityResult {
 
 type PromotionType {
   autoApply: Boolean!
-  showInPromotionList: Boolean!
   code: String!
   conditions: String
   createdAt: DateTime!
@@ -1893,6 +1892,7 @@ type PromotionType {
   name: String!
   priority: Int!
   scope: String!
+  showInPromotionList: Boolean!
   startsAt: DateTime
   storeId: String
   type: String!
@@ -2871,7 +2871,6 @@ input UpdateProfileInput {
 
 input UpdatePromotionInput {
   autoApply: Boolean
-  showInPromotionList: Boolean
   code: String
   conditions: String
   description: String
@@ -2882,6 +2881,7 @@ input UpdatePromotionInput {
   minPurchaseAmount: Float
   name: String
   priority: Int
+  showInPromotionList: Boolean
   startsAt: DateTime
   type: String
   usageLimit: Int
