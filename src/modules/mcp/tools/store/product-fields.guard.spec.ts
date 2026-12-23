@@ -25,6 +25,7 @@ const PRODUCT_TYPE_ALLOWED_FIELDS = new Set([
   'averageRating',
   'reviewCount',
   'soldCount',
+  'listingKind',
 ]);
 
 function tokensFromSelection(selection: string): string[] {
@@ -67,5 +68,11 @@ describe('MCP ProductType selection guard', () => {
     expect(source).toMatch(/imageUrl/);
     expect(source).not.toMatch(/addProductImage\([\s\S]*?\)\s*\{\s*[\s\S]*?\burl\b/);
     expect(source).not.toMatch(/addProductImage\([\s\S]*?\)\s*\{\s*[\s\S]*?\baltText\b/);
+  });
+
+  it('store create/update tools accept listingKind', () => {
+    const source = readFileSync(join(__dirname, 'products.ts'), 'utf8');
+    expect(PRODUCT_FIELDS).toContain('listingKind');
+    expect(source).toMatch(/listingKind:\s*listingKindSchema/);
   });
 });

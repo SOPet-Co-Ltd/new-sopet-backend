@@ -2,12 +2,31 @@ import { z } from 'zod';
 import { gqlTool, storeIdField } from '../helpers';
 import type { SopetToolDefinition } from '../types';
 
+const listingKindSchema = z
+  .enum(['normal', 'special'])
+  .optional()
+  .describe('normal = home/recommendations; special = search-only on the storefront');
+
+function graphqlListingKindFromTool(kind: unknown): 'NORMAL' | 'SPECIAL' | undefined {
+  if (kind === 'special') return 'SPECIAL';
+  if (kind === 'normal') return 'NORMAL';
+  return undefined;
+}
+
+function withGraphqlListingKind(input: Record<string, unknown>): Record<string, unknown> {
+  const graphqlKind = graphqlListingKindFromTool(input.listingKind);
+  if (graphqlKind === undefined) {
+    return input;
+  }
+  return { ...input, listingKind: graphqlKind };
+}
+
 /**
  * ProductType selection — must stay in sync with schema.gql `type ProductType`.
  * Do not add createdAt/updatedAt (not on ProductType).
  */
 export const PRODUCT_FIELDS = `
-  id name slug description basePrice compareAtPrice status storeId
+  id name slug description basePrice compareAtPrice status listingKind storeId
   category categoryId petTypeId brandId brandName warning expiryDate thumbnailUrl
   tags tagIds soldCount averageRating reviewCount
 `;
@@ -19,7 +38,7 @@ export const PRODUCT_DETAIL_SELECTION = `
 `;
 
 export const PRODUCT_LIST_ITEM_SELECTION = `
-  id storeId name slug basePrice compareAtPrice thumbnailUrl status
+  id storeId name slug basePrice compareAtPrice thumbnailUrl status listingKind
   category categoryId petTypeId brandId tags tagIds soldCount averageRating reviewCount
   images { imageUrl isThumbnail }
   variants { price compareAtPrice stockQuantity sku barcode }
@@ -83,7 +102,8 @@ export const storeProductTools: SopetToolDefinition[] = [
   }),
   gqlTool({
     name: 'store_create_product',
-    description: 'Create a product in a store. Requires storeId for admin.',
+    description:
+      'Create a product in a store. Requires storeId for admin. Optional listingKind: special = search-only discovery.',
     role: 'store',
     writes: true,
     inputSchema: {
@@ -98,6 +118,7 @@ export const storeProductTools: SopetToolDefinition[] = [
       brandId: z.string().uuid().optional(),
       warning: z.string().optional(),
       expiryDate: z.string().optional(),
+      listingKind: listingKindSchema,
     },
     query: `
       mutation CreateProduct($storeId: String, $input: CreateProductInput!) {
@@ -105,14 +126,15 @@ export const storeProductTools: SopetToolDefinition[] = [
       }
     `,
     variables: (args) => {
-      const { storeId, ...input } = args;
-      return { storeId, input };
+      const { storeId, ...input } = args as Record<string, unknown> & { storeId?: unknown };
+      return { storeId, input: withGraphqlListingKind(input) };
     },
     pick: 'createProduct',
   }),
   gqlTool({
     name: 'store_update_product',
-    description: 'Update a product (admin or store member).',
+    description:
+      'Update a product (admin or store member). listingKind special = search-only on the storefront.',
     role: 'store',
     writes: true,
     inputSchema: {
@@ -129,6 +151,7 @@ export const storeProductTools: SopetToolDefinition[] = [
       brandId: z.string().uuid().nullable().optional(),
       warning: z.string().nullable().optional(),
       expiryDate: z.string().nullable().optional(),
+      listingKind: listingKindSchema,
     },
     query: `
       mutation UpdateProduct($id: String!, $input: UpdateProductInput!) {
@@ -136,11 +159,11 @@ export const storeProductTools: SopetToolDefinition[] = [
       }
     `,
     variables: (args) => {
-      const input = { ...args };
+      const input = { ...args } as Record<string, unknown> & { id: unknown; storeId?: unknown };
       const id = input.id;
       delete input.storeId;
       delete input.id;
-      return { id, input };
+      return { id, input: withGraphqlListingKind(input) };
     },
     pick: 'updateProduct',
   }),

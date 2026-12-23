@@ -39,7 +39,7 @@ For one store (admin session + `storeId`):
 1. **Resolve taxonomy**
    - `admin_list_categories` / `admin_list_brands` / `admin_list_pet_types`
    - `admin_create_brand` (and category/pet-type create tools) when missing
-2. **Create product** — `store_create_product` (draft until publish)
+2. **Create product** — `store_create_product` (draft until publish). Optional `listingKind`: `normal` (default) or `special` (storefront search-only, hidden from home/recommendations).
 3. **Variants** — `store_sync_product_variants` (sku, optional barcode, stock, price, optional compareAtPrice, attributes JSON input; response uses `optionsJson`)
 4. **Images** (optional) — `store_add_product_image` with a public `url`
 5. **Shipping** — store shipping option tools when the store needs a default rate
