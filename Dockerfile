@@ -2,6 +2,7 @@ FROM node:22-alpine AS deps
 WORKDIR /app
 ENV HUSKY=0
 COPY package.json yarn.lock ./
+COPY scripts/guard-parent-workspace-install.mjs ./scripts/guard-parent-workspace-install.mjs
 RUN apk add --no-cache python3 make g++ \
   && yarn install --frozen-lockfile \
   && apk del python3 make g++
