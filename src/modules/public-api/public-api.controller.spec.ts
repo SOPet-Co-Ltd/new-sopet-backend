@@ -5,7 +5,7 @@ import { OrdersService } from '../orders/orders.service';
 import { OrderFulfillmentService } from '../orders/order-fulfillment.service';
 import { VendorWebhooksService } from '../vendor-webhooks/vendor-webhooks.service';
 import { ReviewsService } from '../reviews/reviews.service';
-import { ProductStatus } from '../../database/entities/product.entity';
+import { ProductListingKind, ProductStatus } from '../../database/entities/product.entity';
 import { OrderStatus } from '../../database/entities/order.entity';
 import { FulfillmentStatus } from '../../database/entities/order-item.entity';
 import { ReviewSource, ReviewStatus } from '../../database/entities/review.entity';
@@ -326,6 +326,19 @@ describe('PublicApiController', () => {
     );
   });
 
+  it('delegates listingKind on product create', async () => {
+    const body: CreatePublicProductDto = {
+      ...dto,
+      listingKind: ProductListingKind.SPECIAL,
+    };
+    await controller.createProduct('store-1', body, apiKeyAuth);
+    expect(productsService.createWithVariants).toHaveBeenCalledWith(
+      'user-1',
+      'store-1',
+      expect.objectContaining({ listingKind: ProductListingKind.SPECIAL }),
+    );
+  });
+
   it('delegates product info updates', async () => {
     const patch: UpdatePublicProductDto = { name: 'Updated' };
     await controller.updateProduct('store-1', 'prod-1', patch, apiKeyAuth);
@@ -334,6 +347,17 @@ describe('PublicApiController', () => {
       'store-1',
       'user-1',
       expect.objectContaining({ name: 'Updated' }),
+    );
+  });
+
+  it('delegates listingKind on product patch', async () => {
+    const patch: UpdatePublicProductDto = { listingKind: ProductListingKind.SPECIAL };
+    await controller.updateProduct('store-1', 'prod-1', patch, apiKeyAuth);
+    expect(productsService.updateProductForPublicApi).toHaveBeenCalledWith(
+      'prod-1',
+      'store-1',
+      'user-1',
+      expect.objectContaining({ listingKind: ProductListingKind.SPECIAL }),
     );
   });
 

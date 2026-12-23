@@ -7,7 +7,7 @@
   "license": "UNLICENSED",
   "packageManager": "yarn@1.22.22",
   "scripts": {
-    "preinstall": "npx only-allow yarn",
+    "preinstall": "npx only-allow yarn && node scripts/guard-parent-workspace-install.mjs",
     "build": "nest build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

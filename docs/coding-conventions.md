@@ -154,6 +154,7 @@ yarn lint              # ESLint with fix
 ## Git
 
 - Yarn only (`preinstall: npx only-allow yarn`)
+- **Dependencies:** If you cloned only this repo, run `yarn install` here (CI and single-repo dev work as before). If this folder sits under the new-sopet **app** root and the parent `package.json` lists `sopet-backend` in `workspaces`, run `yarn install:apps` from that app root instead — do not run `yarn install` in this directory.
 - CI on PR to `main` / `uat`: format → build → test → e2e (Node 22)
 
 ## Related docs

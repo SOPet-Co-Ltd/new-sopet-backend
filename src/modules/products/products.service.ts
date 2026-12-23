@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, SelectQueryBuilder } from 'typeorm';
-import { Product, ProductStatus } from '../../database/entities/product.entity';
+import { Product, ProductListingKind, ProductStatus } from '../../database/entities/product.entity';
 import { StoreStatus } from '../../database/entities/store.entity';
 import { ProductVariant } from '../../database/entities/product-variant.entity';
 import { ProductImage } from '../../database/entities/product-image.entity';
@@ -377,6 +377,7 @@ export class ProductsService {
       brand?: string;
       images?: string[];
       compareAtPrice?: number;
+      listingKind?: ProductListingKind;
       variants: Array<{ name: string; values: string[] }>;
       variantItems: Array<{
         sku: string;
@@ -523,6 +524,7 @@ export class ProductsService {
       status: ProductStatus.DRAFT,
       basePrice,
       compareAtPrice: input.compareAtPrice,
+      listingKind: input.listingKind,
       categoryId,
       tagIds,
       petTypeId,
@@ -1609,6 +1611,7 @@ export class ProductsService {
       brand?: string;
       images?: string[];
       compareAtPrice?: number | null;
+      listingKind?: ProductListingKind;
     },
   ): Promise<Product> {
     this.assertPublicPatchHasFields(input);
@@ -1654,6 +1657,7 @@ export class ProductsService {
       input.petType,
       input.brand,
       input.compareAtPrice,
+      input.listingKind,
     ].some((value) => value !== undefined);
 
     if (hasInfoFields) {
@@ -1667,6 +1671,7 @@ export class ProductsService {
         petTypeId,
         brandId,
         compareAtPrice: input.compareAtPrice,
+        listingKind: input.listingKind,
       });
     } else {
       await this.assertStoreAccess(userId, storeId, 'update products');

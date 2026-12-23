@@ -1545,6 +1545,23 @@ describe('ProductsService', () => {
       );
     });
 
+    it('updateProductForPublicApi updates listingKind only', async () => {
+      productRepository.findOne.mockResolvedValue({
+        ...product,
+        storeId: 'store-1',
+        status: ProductStatus.DRAFT,
+        variants: [],
+      });
+
+      await service.updateProductForPublicApi('prod-1', 'store-1', 'user-1', {
+        listingKind: ProductListingKind.SPECIAL,
+      });
+
+      expect(productRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ listingKind: ProductListingKind.SPECIAL }),
+      );
+    });
+
     it('updateVariantStockPriceForPublicApi sets stock and absolute price', async () => {
       const variant = {
         id: 'var-1',
@@ -2279,6 +2296,27 @@ describe('ProductsService', () => {
       expect(variantRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({ compareAtPrice: 599 }),
       );
+    });
+
+    it('persists listingKind on public create', async () => {
+      productRepository.findOne.mockImplementation((opts: { where?: { id?: string } }) => {
+        if (opts.where?.id) {
+          return Promise.resolve({ id: 'prod-1', storeId: 'store-1', variants: [] });
+        }
+        return Promise.resolve(null);
+      });
+      variantRepository.findOne.mockResolvedValue(null);
+
+      await service.createWithVariants('user-1', 'store-1', {
+        ...baseInput,
+        listingKind: ProductListingKind.SPECIAL,
+      });
+
+      const savedProductCall = productRepository.save.mock.calls[0] as
+        [Record<string, unknown>] | undefined;
+      expect(savedProductCall?.[0]).toMatchObject({
+        listingKind: ProductListingKind.SPECIAL,
+      });
     });
 
     it('imports images before create and stores only storage URLs', async () => {
