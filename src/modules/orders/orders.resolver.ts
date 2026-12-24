@@ -21,6 +21,7 @@ import {
   VendorOrderConnection,
 } from '../../graphql/models/types';
 import { mapProduct } from '../../graphql/models/mappers';
+import { isPublicRecommendationListingProduct } from '../products/product-listing-kind.util';
 import { mapOrder, mapOrderTracking } from './order.mapper';
 import { CurrentUser, Public, RequireAdminPermission, Roles } from '../../common/decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -99,6 +100,9 @@ export class OrdersResolver {
 
     try {
       const product = await this.productsService.findOnePublished(productId);
+      if (!isPublicRecommendationListingProduct(product)) {
+        return null;
+      }
       return mapProduct(product);
     } catch (error) {
       if (error instanceof NotFoundException) {
@@ -121,7 +125,7 @@ export class OrdersResolver {
       cappedLimit,
     );
     const products = await this.productsService.findPublishedByIds(productIds);
-    return products.map(mapProduct);
+    return products.filter(isPublicRecommendationListingProduct).map(mapProduct);
   }
 
   @Query(() => OrderConnection)
