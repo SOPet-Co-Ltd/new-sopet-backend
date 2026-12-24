@@ -24,7 +24,12 @@ import {
   DEV_TAGS,
 } from './dev-catalog';
 import { assertLocalDevOnly } from './guards';
-import { createDataSource, findOrCreateTaxonomyBySlug, findOrCreateUser } from './helpers';
+import {
+  createDataSource,
+  findOrCreateTaxonomyBySlug,
+  findOrCreateUser,
+  sanitizeDevUnsplashImageUrl,
+} from './helpers';
 
 config();
 
@@ -114,6 +119,7 @@ export async function runDevSeed(): Promise<void> {
     const providersByName = await seedShippingProviders(shippingProviderRepo);
 
     await seedDevCatalog(approvedStore.id, taxonomy, productRepo, variantRepo, imageRepo);
+    await repairDeadDevUnsplashImageUrls(imageRepo);
 
     await seedDevPromotion(promotionRepo);
     await seedDevShipping(shippingOptionRepo, approvedStore.id, providersByName);
@@ -158,6 +164,13 @@ async function seedTaxonomy(
     });
     categories.set(item.slug, entity);
     if (created) createdCategories += 1;
+    if (entity.imageUrl) {
+      const sanitized = sanitizeDevUnsplashImageUrl(entity.imageUrl);
+      if (sanitized !== entity.imageUrl) {
+        entity.imageUrl = sanitized;
+        await categoryRepo.save(entity);
+      }
+    }
   }
 
   let createdPetTypes = 0;
@@ -364,12 +377,36 @@ async function seedDevCatalog(
           isThumbnail: true,
         }),
       );
+    } else {
+      const sanitized = sanitizeDevUnsplashImageUrl(existingImage.url);
+      if (sanitized !== existingImage.url) {
+        existingImage.url = sanitized;
+        await imageRepo.save(existingImage);
+      }
     }
   }
 
   console.log(
     `Seeded products with variants and images (new: ${createdProducts} / total: ${DEV_PRODUCT_CATALOG.length})`,
   );
+}
+
+async function repairDeadDevUnsplashImageUrls(imageRepo: Repository<ProductImage>): Promise<void> {
+  const stale = await imageRepo
+    .createQueryBuilder('img')
+    .where("img.url LIKE '%photo-1589924691995%' OR img.url LIKE '%photo-1511044568932%'")
+    .getMany();
+
+  if (stale.length === 0) {
+    return;
+  }
+
+  for (const image of stale) {
+    image.url = sanitizeDevUnsplashImageUrl(image.url);
+    await imageRepo.save(image);
+  }
+
+  console.log(`Repaired ${stale.length} product image URL(s) with dead Unsplash photos`);
 }
 
 async function seedDevPromotion(promotionRepo: Repository<Promotion>): Promise<void> {

@@ -11,6 +11,7 @@ import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator';
 import { ROLES_KEY } from '../../common/decorators/roles.decorator';
 import { Order, OrderStatus, PaymentMethod } from '../../database/entities/order.entity';
 import { FulfillmentStatus } from '../../database/entities/order-item.entity';
+import { ProductListingKind } from '../../database/entities/product.entity';
 import * as OrderMapper from './order.mapper';
 
 function buildOrderFixture(overrides: Partial<Order> = {}): Order {
@@ -654,6 +655,34 @@ describe('OrdersResolver mapOrder extensions', () => {
 
       expect(result.beamChargeId).toBeNull();
       expect(result.beamTransactionUrl).toBeNull();
+    });
+  });
+
+  describe('latestPurchaseProducts', () => {
+    it('excludes special listing products from homepage recent purchases', async () => {
+      ordersService.findLatestPurchaseProductIds.mockResolvedValue(['prod-normal', 'prod-special']);
+      productsService.findPublishedByIds.mockResolvedValue([
+        { id: 'prod-normal', listingKind: ProductListingKind.NORMAL },
+        { id: 'prod-special', listingKind: ProductListingKind.SPECIAL },
+      ] as never);
+
+      const result = await resolver.latestPurchaseProducts('cust-1', 10);
+
+      expect(result.map((product) => product.id)).toEqual(['prod-normal']);
+    });
+  });
+
+  describe('latestPurchaseProduct', () => {
+    it('returns null when the latest purchase is a special listing product', async () => {
+      ordersService.findLatestPurchaseProductId.mockResolvedValue('prod-special');
+      productsService.findOnePublished.mockResolvedValue({
+        id: 'prod-special',
+        listingKind: ProductListingKind.SPECIAL,
+      } as never);
+
+      const result = await resolver.latestPurchaseProduct('cust-1');
+
+      expect(result).toBeNull();
     });
   });
 });

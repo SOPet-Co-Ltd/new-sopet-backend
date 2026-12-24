@@ -33,7 +33,7 @@ export const DEV_CATEGORIES: DevTaxonomyItem[] = [
   {
     name: 'Food',
     slug: 'food',
-    imageUrl: 'https://images.unsplash.com/photo-1589924691995-400dc9ecc2e9?w=400',
+    imageUrl: 'https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=400',
   },
   {
     name: 'Treats',
@@ -158,7 +158,7 @@ export const DEV_PRODUCT_CATALOG: DevProductSeed[] = [
     petTypeSlug: 'dog',
     brandSlug: 'royal-canin',
     tagSlugs: ['best-seller', 'sale'],
-    imageUrl: 'https://images.unsplash.com/photo-1589924691995-400dc9ecc2e9?w=600',
+    imageUrl: 'https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=600',
     variants: [
       {
         sku: 'RC-DOG-2KG',
@@ -320,7 +320,7 @@ export const DEV_PRODUCT_CATALOG: DevProductSeed[] = [
     petTypeSlug: 'dog',
     brandSlug: 'sopet-essentials',
     tagSlugs: ['grain-free', 'organic', 'sale'],
-    imageUrl: 'https://images.unsplash.com/photo-1589924691995-400dc9ecc2e9?w=600',
+    imageUrl: 'https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=600',
     variants: [
       {
         sku: 'SE-TRT-SAL-100',
@@ -348,7 +348,7 @@ export const DEV_PRODUCT_CATALOG: DevProductSeed[] = [
     petTypeSlug: 'cat',
     brandSlug: 'whiskas',
     tagSlugs: ['best-seller'],
-    imageUrl: 'https://images.unsplash.com/photo-1511044568932-338bbba0a393?w=600',
+    imageUrl: 'https://images.unsplash.com/photo-1574158622682-e40e69881006?w=600',
     variants: [
       {
         sku: 'WHS-TRT-CHK',
