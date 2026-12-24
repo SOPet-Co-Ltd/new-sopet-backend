@@ -9,6 +9,13 @@ export async function hashSeedPassword(password: string): Promise<string> {
   return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
 
+/** Re-map known 404 Unsplash photo IDs used in older dev seeds. */
+export function sanitizeDevUnsplashImageUrl(url: string): string {
+  return url
+    .replace('photo-1589924691995-400dc9ecc2e9', 'photo-1587300003388-59208cc962cb')
+    .replace('photo-1511044568932-338bbba0a393', 'photo-1574158622682-e40e69881006');
+}
+
 export async function createDataSource(): Promise<DataSource> {
   const dataSource = ormconfig;
   await dataSource.initialize();
