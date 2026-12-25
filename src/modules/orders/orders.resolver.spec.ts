@@ -108,6 +108,7 @@ describe('OrdersResolver mapOrder extensions', () => {
       | 'findLatestPurchaseProductIds'
       | 'findOneWithItems'
       | 'findByOrderNumber'
+      | 'findByOrderNumberForTracking'
       | 'create'
       | 'updateStatus'
     >
@@ -144,6 +145,7 @@ describe('OrdersResolver mapOrder extensions', () => {
       findLatestPurchaseProductIds: jest.fn(),
       findOneWithItems: jest.fn(),
       findByOrderNumber: jest.fn(),
+      findByOrderNumberForTracking: jest.fn(),
       create: jest.fn(),
       updateStatus: jest.fn(),
     };
@@ -326,7 +328,7 @@ describe('OrdersResolver mapOrder extensions', () => {
     });
 
     it('returns mapped tracking fields without PII for a PII-rich entity', async () => {
-      ordersService.findByOrderNumber.mockResolvedValue(
+      ordersService.findByOrderNumberForTracking.mockResolvedValue(
         buildOrderFixture({
           guestPhone: '0812345678',
           guestName: 'Guest User',
@@ -334,9 +336,12 @@ describe('OrdersResolver mapOrder extensions', () => {
         }),
       );
 
-      const result = await resolver.orderTracking('ORD-TEST-001');
+      const result = await resolver.orderTracking('ORD-TEST-001', '5678');
 
-      expect(ordersService.findByOrderNumber).toHaveBeenCalledWith('ORD-TEST-001');
+      expect(ordersService.findByOrderNumberForTracking).toHaveBeenCalledWith(
+        'ORD-TEST-001',
+        '5678',
+      );
       expect(result.orderNumber).toBe('ORD-TEST-001');
       expect(result.status).toBe(OrderStatus.PAID);
       expect(result.createdAt).toEqual(new Date('2024-06-15T10:30:00.000Z'));
@@ -357,31 +362,34 @@ describe('OrdersResolver mapOrder extensions', () => {
     });
 
     it('trims orderNumber before lookup', async () => {
-      ordersService.findByOrderNumber.mockResolvedValue(buildOrderFixture());
+      ordersService.findByOrderNumberForTracking.mockResolvedValue(buildOrderFixture());
 
-      await resolver.orderTracking('  ORD-TEST-001  ');
+      await resolver.orderTracking('  ORD-TEST-001  ', '5678');
 
-      expect(ordersService.findByOrderNumber).toHaveBeenCalledWith('ORD-TEST-001');
+      expect(ordersService.findByOrderNumberForTracking).toHaveBeenCalledWith(
+        'ORD-TEST-001',
+        '5678',
+      );
     });
 
     it('propagates NotFoundException from service', async () => {
-      ordersService.findByOrderNumber.mockRejectedValue(
+      ordersService.findByOrderNumberForTracking.mockRejectedValue(
         new NotFoundException({
           code: 'ORDER_NOT_FOUND',
           message: 'Order not found',
         }),
       );
 
-      await expect(resolver.orderTracking('ORD-MISSING')).rejects.toMatchObject({
+      await expect(resolver.orderTracking('ORD-MISSING', '5678')).rejects.toMatchObject({
         response: { code: 'ORDER_NOT_FOUND' },
       });
     });
 
     it('does not invoke mapOrder', async () => {
       const mapOrderSpy = jest.spyOn(OrderMapper, 'mapOrder');
-      ordersService.findByOrderNumber.mockResolvedValue(buildOrderFixture());
+      ordersService.findByOrderNumberForTracking.mockResolvedValue(buildOrderFixture());
 
-      await resolver.orderTracking('ORD-TEST-001');
+      await resolver.orderTracking('ORD-TEST-001', '5678');
 
       expect(mapOrderSpy).not.toHaveBeenCalled();
       mapOrderSpy.mockRestore();

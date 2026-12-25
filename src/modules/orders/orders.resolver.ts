@@ -1,4 +1,5 @@
 import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Throttle } from '@nestjs/throttler';
 import {
   BadRequestException,
   ForbiddenException,
@@ -24,6 +25,7 @@ import { mapProduct } from '../../graphql/models/mappers';
 import { isPublicRecommendationListingProduct } from '../products/product-listing-kind.util';
 import { mapOrder, mapOrderTracking } from './order.mapper';
 import { CurrentUser, Public, RequireAdminPermission, Roles } from '../../common/decorators';
+import { OrderTrackingThrottlerGuard } from '../../common/guards/order-tracking-throttler.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
@@ -169,8 +171,16 @@ export class OrdersResolver {
 
   @Query(() => OrderTrackingType)
   @Public()
-  async orderTracking(@Args('orderNumber') orderNumber: string): Promise<OrderTrackingType> {
-    const order = await this.ordersService.findByOrderNumber(orderNumber.trim());
+  @UseGuards(OrderTrackingThrottlerGuard)
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  async orderTracking(
+    @Args('orderNumber') orderNumber: string,
+    @Args('phoneLast4') phoneLast4: string,
+  ): Promise<OrderTrackingType> {
+    const order = await this.ordersService.findByOrderNumberForTracking(
+      orderNumber.trim(),
+      phoneLast4,
+    );
     return mapOrderTracking(order);
   }
 
