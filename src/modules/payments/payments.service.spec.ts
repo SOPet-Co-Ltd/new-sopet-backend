@@ -3286,3 +3286,186 @@ describe('PaymentsService PromptPay late success before expiry', () => {
     expect(order.paymentReference).toBe(CHARGE_ID);
   });
 });
+
+describe('PaymentsService adminMarkOrderPaidManual', () => {
+  let service: PaymentsService;
+  let order: Order;
+  let payment: Payment | null;
+  let trx: {
+    findOne: jest.Mock;
+    find: jest.Mock;
+    create: jest.Mock;
+    save: jest.Mock;
+  };
+  const orderRepository = { findOne: jest.fn(), save: jest.fn() };
+  const paymentRepository = {
+    findOne: jest.fn(),
+    find: jest.fn(),
+    save: jest.fn(),
+    manager: { transaction: jest.fn() },
+  };
+  const notificationsService = { notifyOrderPaid: jest.fn().mockResolvedValue(undefined) };
+  const vendorWebhooksService = { dispatchOrderEvent: jest.fn().mockResolvedValue(undefined) };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    order = {
+      id: 'ord-manual-1',
+      orderNumber: 'ORD-MANUAL-1',
+      customerId: 'cust-1',
+      status: OrderStatus.PENDING_PAYMENT,
+      paymentMethod: PaymentMethod.PROMPTPAY,
+      paymentReference: 'beam_chrg_old',
+      total: 450,
+      paidAt: null,
+      items: [{ id: 'item-1', storeId: 'store-1', fulfillmentStatus: 'pending' }],
+      shippingAddress: null,
+      storeShippings: [],
+      customer: null,
+    } as unknown as Order;
+    payment = {
+      id: 'pay-manual-1',
+      orderId: order.id,
+      amount: 450,
+      currency: 'THB',
+      paymentMethod: PaymentMethod.PROMPTPAY,
+      status: 'pending',
+      failureCode: 'CH_TIMEOUT',
+      psp: 'beam',
+      pspChargeId: 'beam_chrg_old',
+    } as Payment;
+
+    trx = {
+      findOne: jest.fn((entity: unknown) => {
+        if (entity === Order) return Promise.resolve(order);
+        if (entity === Payment) return Promise.resolve(payment);
+        return Promise.resolve(null);
+      }),
+      find: jest.fn(() => Promise.resolve(order.items)),
+      create: jest.fn((_entity: unknown, data: Record<string, unknown>) => ({ ...data })),
+      save: jest.fn((entityOrData: unknown, maybeData?: unknown) =>
+        Promise.resolve(maybeData ?? entityOrData),
+      ),
+    };
+    orderRepository.findOne.mockImplementation(() => Promise.resolve(order));
+    paymentRepository.manager.transaction.mockImplementation(
+      async (cb: (m: typeof trx) => Promise<unknown>) => cb(trx),
+    );
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        PaymentsService,
+        { provide: getRepositoryToken(Payment), useValue: paymentRepository },
+        { provide: getRepositoryToken(Order), useValue: orderRepository },
+        { provide: getRepositoryToken(Customer), useValue: { findOne: jest.fn() } },
+        { provide: getRepositoryToken(SavedPaymentMethod), useValue: { findOne: jest.fn() } },
+        { provide: ConfigService, useValue: { get: jest.fn(() => '') } },
+        { provide: NotificationsService, useValue: notificationsService },
+        {
+          provide: DashboardEventsService,
+          useValue: { publish: jest.fn().mockResolvedValue(undefined) },
+        },
+        { provide: PaymentEventsService, useValue: paymentEventsServiceMock },
+        { provide: InventoryService, useValue: { restoreOrderStock: jest.fn() } },
+        { provide: PayoutsService, useValue: payoutsServiceMock },
+        { provide: StoresService, useValue: storesServiceMock },
+        { provide: VendorWebhooksService, useValue: vendorWebhooksService },
+        { provide: OrderAuditLogsService, useValue: orderAuditLogsServiceMock },
+        { provide: BeamService, useValue: beamServiceMock },
+        { provide: UsersService, useValue: usersServiceMock },
+        { provide: BankTransferSettingsService, useValue: {} },
+      ],
+    }).compile();
+    service = module.get(PaymentsService);
+  });
+
+  it('marks an existing pending payment and order as paid with audit trail', async () => {
+    const result = await service.adminMarkOrderPaidManual(
+      order.id,
+      'admin-1',
+      'ลูกค้าโอนนอกระบบ ตรวจสลิปแล้ว',
+      'SLIP-12345',
+    );
+
+    expect(payment?.status).toBe('paid');
+    expect(payment?.failureCode).toBeNull();
+    expect(order.status).toBe(OrderStatus.PAID);
+    expect(order.paymentReference).toBe('manual_admin:admin-1');
+    expect(order.paidAt).toBeInstanceOf(Date);
+    expect(result.status).toBe(OrderStatus.PAID);
+    expect(orderAuditLogsServiceMock.append).toHaveBeenCalledTimes(1);
+    const [auditTrx, auditPayload] = orderAuditLogsServiceMock.append.mock.calls[0] as [
+      unknown,
+      {
+        orderId: string;
+        eventType: string;
+        actorType: string;
+        actorId: string;
+        details: Record<string, unknown>;
+      },
+    ];
+    expect(auditTrx).toBe(trx);
+    expect(auditPayload).toMatchObject({
+      orderId: order.id,
+      eventType: 'PAYMENT_APPROVED',
+      actorType: 'admin',
+      actorId: 'admin-1',
+      details: {
+        approvalMethod: 'manual_admin_override',
+        note: 'ลูกค้าโอนนอกระบบ ตรวจสลิปแล้ว',
+        paymentMethod: PaymentMethod.PROMPTPAY,
+      },
+    });
+    expect(paymentEventsServiceMock.publishPaymentStatusUpdated).toHaveBeenCalled();
+    expect(notificationsService.notifyOrderPaid).toHaveBeenCalled();
+    expect(vendorWebhooksService.dispatchOrderEvent).toHaveBeenCalledWith(order.id, 'order.paid');
+  });
+
+  it('creates a paid payment row when the order has no payment record yet', async () => {
+    payment = null;
+
+    const result = await service.adminMarkOrderPaidManual(order.id, 'admin-1', 'Paid offline');
+
+    expect(trx.create).toHaveBeenCalledWith(
+      Payment,
+      expect.objectContaining({
+        orderId: order.id,
+        amount: 450,
+        currency: 'THB',
+        paymentMethod: PaymentMethod.PROMPTPAY,
+        status: 'paid',
+      }),
+    );
+    expect(result.status).toBe(OrderStatus.PAID);
+  });
+
+  it('rejects blank notes', async () => {
+    await expect(
+      service.adminMarkOrderPaidManual(order.id, 'admin-1', '   '),
+    ).rejects.toMatchObject({ response: { code: 'INVALID_NOTE' } });
+  });
+
+  it('rejects missing orders with ORDER_NOT_FOUND', async () => {
+    trx.findOne.mockResolvedValue(null);
+
+    await expect(
+      service.adminMarkOrderPaidManual('missing-id', 'admin-1', 'Paid offline'),
+    ).rejects.toMatchObject({ response: { code: 'ORDER_NOT_FOUND' } });
+  });
+
+  it('rejects non-pending orders with INVALID_ORDER_STATUS', async () => {
+    order.status = OrderStatus.CANCELLED;
+
+    await expect(
+      service.adminMarkOrderPaidManual(order.id, 'admin-1', 'Paid offline'),
+    ).rejects.toMatchObject({ response: { code: 'INVALID_ORDER_STATUS' } });
+  });
+
+  it('rejects already-paid payment rows with PAYMENT_NOT_CONFIRMABLE', async () => {
+    if (payment) payment.status = 'paid';
+
+    await expect(
+      service.adminMarkOrderPaidManual(order.id, 'admin-1', 'Paid offline'),
+    ).rejects.toMatchObject({ response: { code: 'PAYMENT_NOT_CONFIRMABLE' } });
+  });
+});

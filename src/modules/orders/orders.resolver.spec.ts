@@ -126,7 +126,10 @@ describe('OrdersResolver mapOrder extensions', () => {
     >
   >;
   let paymentsService: jest.Mocked<
-    Pick<PaymentsService, 'confirmBankTransferPaid' | 'getBankTransferDetails'>
+    Pick<
+      PaymentsService,
+      'confirmBankTransferPaid' | 'adminMarkOrderPaidManual' | 'getBankTransferDetails'
+    >
   >;
   let configService: jest.Mocked<Pick<ConfigService, 'get'>>;
   let resolver: OrdersResolver;
@@ -174,6 +177,7 @@ describe('OrdersResolver mapOrder extensions', () => {
     };
     paymentsService = {
       confirmBankTransferPaid: jest.fn(),
+      adminMarkOrderPaidManual: jest.fn(),
       getBankTransferDetails: jest.fn(),
     };
     configService = {
@@ -691,6 +695,32 @@ describe('OrdersResolver mapOrder extensions', () => {
       const result = await resolver.latestPurchaseProduct('cust-1');
 
       expect(result).toBeNull();
+    });
+  });
+
+  describe('adminMarkOrderPaidManual', () => {
+    it('delegates to paymentsService and logs admin audit entry', async () => {
+      const updated = buildOrderFixture({
+        status: OrderStatus.PAID,
+        paymentMethod: PaymentMethod.PROMPTPAY,
+        paymentReference: 'manual_admin:admin-1',
+      });
+      paymentsService.adminMarkOrderPaidManual.mockResolvedValue(updated);
+
+      const result = await resolver.adminMarkOrderPaidManual(
+        { orderId: 'order-1', note: 'Paid outside website', externalReference: 'SLIP-99' },
+        'admin-1',
+        'admin@sopet.test',
+        { req: { headers: {}, ip: '127.0.0.1' } } as never,
+      );
+
+      expect(paymentsService.adminMarkOrderPaidManual).toHaveBeenCalledWith(
+        'order-1',
+        'admin-1',
+        'Paid outside website',
+        'SLIP-99',
+      );
+      expect(result.status).toBe(OrderStatus.PAID);
     });
   });
 });
