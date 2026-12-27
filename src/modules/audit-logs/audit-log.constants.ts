@@ -11,6 +11,7 @@ export const AuditAction = {
   CUSTOMER_ADDRESS_DELETED: 'customer.address_deleted',
   CUSTOMER_ADDRESS_DEFAULT_SET: 'customer.address_default_set',
   ORDER_STATUS_UPDATED: 'order.status_updated',
+  ORDER_PAYMENT_MARKED_PAID_MANUAL: 'order.payment_marked_paid_manual',
   ORDER_SHIPPING_UPDATED: 'order.shipping_updated',
   STORE_CREATED: 'store.created',
   STORE_UPDATED: 'store.updated',

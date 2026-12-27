@@ -173,6 +173,25 @@ export class CreateOrderInput {
 }
 
 @InputType()
+export class AdminMarkOrderPaidManualInput {
+  @Field()
+  @IsUUID()
+  orderId!: string;
+
+  @Field()
+  @IsNotEmpty()
+  @IsString()
+  @Length(1, 500)
+  note!: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(0, 120)
+  externalReference?: string | null;
+}
+
+@InputType()
 export class UpdateOrderStatusInput {
   @Field()
   @IsUUID()

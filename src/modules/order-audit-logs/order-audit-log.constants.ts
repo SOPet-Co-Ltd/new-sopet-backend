@@ -16,6 +16,7 @@ export const ORDER_AUDIT_EVENT_TYPES = new Set<string>(Object.values(OrderAuditE
 
 export const VENDOR_ADMIN_ACTOR_LABEL = 'ผู้ดูแลระบบ SOPET';
 export const MANUAL_BANK_TRANSFER_APPROVAL = 'manual_bank_transfer';
+export const MANUAL_ADMIN_PAYMENT_OVERRIDE_APPROVAL = 'manual_admin_override';
 export const FALLBACK_CUSTOMER_ACTOR_LABEL = 'ลูกค้า';
 export const FALLBACK_VENDOR_ACTOR_LABEL = 'ร้านค้า';
 

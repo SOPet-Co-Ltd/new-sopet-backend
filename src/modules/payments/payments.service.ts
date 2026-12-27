@@ -54,6 +54,7 @@ import { assertGuestPayTokenAccess } from '../../common/utils/guest-pay-token.ut
 import { BankTransferSettingsService } from '../platform/bank-transfer-settings.service';
 import { OrderAuditLogsService } from '../order-audit-logs/order-audit-logs.service';
 import {
+  MANUAL_ADMIN_PAYMENT_OVERRIDE_APPROVAL,
   MANUAL_BANK_TRANSFER_APPROVAL,
   OrderAuditActorType,
   OrderAuditEventType,
@@ -1654,6 +1655,142 @@ export class PaymentsService {
     this.publishBankTransferActivity(order).catch(() => {});
 
     return order;
+  }
+
+  /**
+   * Super-admin manual override for orders paid outside the website.
+   * Updates the latest unpaid Payment (or inserts a paid row if missing) and marks the Order paid.
+   */
+  async adminMarkOrderPaidManual(
+    orderId: string,
+    adminUserId: string,
+    note: string,
+    externalReference?: string | null,
+  ): Promise<Order> {
+    const trimmedNote = note.trim();
+    if (!trimmedNote) {
+      throw new BadRequestException({
+        code: 'INVALID_NOTE',
+        message: 'A reason/note is required when manually marking an order paid',
+      });
+    }
+    const trimmedRef = externalReference?.trim() || null;
+
+    let savedPayment: Payment | null = null;
+    let updatedOrder: Order | null = null;
+
+    await this.paymentRepository.manager.transaction(async (trx) => {
+      const lockedOrder = await trx.findOne(Order, {
+        where: { id: orderId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lockedOrder) {
+        throw new NotFoundException({
+          code: 'ORDER_NOT_FOUND',
+          message: 'Order not found',
+        });
+      }
+
+      if (lockedOrder.status !== OrderStatus.PENDING_PAYMENT) {
+        throw new BadRequestException({
+          code: 'INVALID_ORDER_STATUS',
+          message: 'Only pending payment orders can be manually marked paid',
+        });
+      }
+
+      const existingPayment = await trx.findOne(Payment, {
+        where: { orderId },
+        order: { createdAt: 'DESC' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (existingPayment && existingPayment.status === 'paid') {
+        throw new BadRequestException({
+          code: 'PAYMENT_NOT_CONFIRMABLE',
+          message: 'Order payment is already paid',
+        });
+      }
+
+      if (existingPayment) {
+        existingPayment.status = 'paid';
+        existingPayment.failureCode = null;
+        savedPayment = await trx.save(existingPayment);
+      } else {
+        const createdPayment = trx.create(Payment, {
+          orderId: lockedOrder.id,
+          amount: Number(lockedOrder.total),
+          currency: 'THB',
+          paymentMethod: lockedOrder.paymentMethod,
+          status: 'paid',
+          psp: null,
+          pspChargeId: null,
+          failureCode: null,
+        });
+        savedPayment = await trx.save(Payment, createdPayment);
+      }
+
+      await this.loadOrderItemsIfNeeded(lockedOrder, trx);
+
+      const nextStatus = deriveOrderStatusFromFulfillment(
+        OrderStatus.PAID,
+        (lockedOrder.items ?? []).map((item) => item.fulfillmentStatus),
+      );
+
+      lockedOrder.status = nextStatus;
+      lockedOrder.paymentReference = `manual_admin:${adminUserId}`;
+      lockedOrder.paidAt = lockedOrder.paidAt ?? new Date();
+      await trx.save(lockedOrder);
+
+      const historyNote = trimmedRef
+        ? `Admin manually marked order paid (outside payment): ${trimmedNote} [ref: ${trimmedRef}]`
+        : `Admin manually marked order paid (outside payment): ${trimmedNote}`;
+
+      await trx.save(
+        OrderStatusHistory,
+        trx.create(OrderStatusHistory, {
+          orderId: lockedOrder.id,
+          status: nextStatus,
+          changedBy: adminUserId,
+          notes: historyNote,
+        }),
+      );
+
+      await this.orderAuditLogsService.append(trx, {
+        orderId: lockedOrder.id,
+        eventType: OrderAuditEventType.PAYMENT_APPROVED,
+        actorType: OrderAuditActorType.admin,
+        actorId: adminUserId,
+        actorLabel: VENDOR_ADMIN_ACTOR_LABEL,
+        details: {
+          approvalMethod: MANUAL_ADMIN_PAYMENT_OVERRIDE_APPROVAL,
+          note: trimmedNote,
+          paymentMethod: lockedOrder.paymentMethod,
+        },
+      });
+
+      updatedOrder = lockedOrder;
+    });
+
+    const fullOrder =
+      (await this.orderRepository.findOne({
+        where: { id: orderId },
+        relations: ['items', 'shippingAddress', 'storeShippings', 'customer'],
+      })) ?? updatedOrder!;
+
+    if (savedPayment) {
+      await this.paymentEventsService.publishPaymentStatusUpdated(savedPayment);
+    }
+    try {
+      await this.notificationsService.notifyOrderPaid(fullOrder);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'unknown';
+      this.logger.warn(
+        `Order ${fullOrder.orderNumber} manually marked paid; customer notification failed: ${detail}`,
+      );
+    }
+    this.vendorWebhooksService.dispatchOrderEvent(fullOrder.id, 'order.paid').catch(() => {});
+    this.publishOrderPaidActivity(fullOrder).catch(() => {});
+
+    return fullOrder;
   }
 
   private async resolveOrderOwnerIds(
