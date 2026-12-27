@@ -1,4 +1,5 @@
 import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Throttle } from '@nestjs/throttler';
 import {
   BadRequestException,
   ForbiddenException,
@@ -24,9 +25,11 @@ import { mapProduct } from '../../graphql/models/mappers';
 import { isPublicRecommendationListingProduct } from '../products/product-listing-kind.util';
 import { mapOrder, mapOrderTracking } from './order.mapper';
 import { CurrentUser, Public, RequireAdminPermission, Roles } from '../../common/decorators';
+import { OrderTrackingThrottlerGuard } from '../../common/guards/order-tracking-throttler.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
+  AdminMarkOrderPaidManualInput,
   ConfirmOrderDeliveredInput,
   CreateOrderInput,
   ShipVendorOrderInput,
@@ -169,8 +172,16 @@ export class OrdersResolver {
 
   @Query(() => OrderTrackingType)
   @Public()
-  async orderTracking(@Args('orderNumber') orderNumber: string): Promise<OrderTrackingType> {
-    const order = await this.ordersService.findByOrderNumber(orderNumber.trim());
+  @UseGuards(OrderTrackingThrottlerGuard)
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  async orderTracking(
+    @Args('orderNumber') orderNumber: string,
+    @Args('phoneLast4') phoneLast4: string,
+  ): Promise<OrderTrackingType> {
+    const order = await this.ordersService.findByOrderNumberForTracking(
+      orderNumber.trim(),
+      phoneLast4,
+    );
     return mapOrderTracking(order);
   }
 
@@ -319,6 +330,40 @@ export class OrdersResolver {
     @Args('note', { type: () => String, nullable: true }) note?: string,
   ): Promise<OrderType> {
     const updated = await this.paymentsService.confirmBankTransferPaid(orderId, userId, note);
+    return mapOrder(updated);
+  }
+
+  @Mutation(() => OrderType)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  async adminMarkOrderPaidManual(
+    @Args('input') input: AdminMarkOrderPaidManualInput,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('email') adminEmail?: string,
+    @Context() context?: GraphqlContext,
+  ): Promise<OrderType> {
+    const updated = await this.paymentsService.adminMarkOrderPaidManual(
+      input.orderId,
+      userId,
+      input.note,
+      input.externalReference,
+    );
+
+    await this.auditLogsService.log({
+      actorType: AuditActorType.ADMIN,
+      actorId: userId,
+      actorLabel: adminEmail ?? null,
+      action: AuditAction.ORDER_PAYMENT_MARKED_PAID_MANUAL,
+      resourceType: AuditResourceType.ORDER,
+      resourceId: updated.id,
+      metadata: {
+        paymentMethod: updated.paymentMethod,
+        note: input.note.trim(),
+        externalReference: input.externalReference?.trim() || null,
+      },
+      ...getAuditRequestContext(context?.req),
+    });
+
     return mapOrder(updated);
   }
 

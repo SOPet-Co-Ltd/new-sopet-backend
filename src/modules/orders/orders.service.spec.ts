@@ -2333,6 +2333,99 @@ describe('OrdersService', () => {
     });
   });
 
+  describe('findByOrderNumberForTracking', () => {
+    const trackingRelationsWithPhones = [
+      'items',
+      'items.productVariant',
+      'items.productVariant.product',
+      'items.productVariant.product.images',
+      'storeShippings',
+      'shippingAddress',
+      'customer',
+    ];
+
+    it('throws ORDER_NOT_FOUND for blank orderNumber or invalid phoneLast4 without DB lookup', async () => {
+      await expect(service.findByOrderNumberForTracking('   ', '5678')).rejects.toMatchObject({
+        response: { code: 'ORDER_NOT_FOUND' },
+      });
+      await expect(
+        service.findByOrderNumberForTracking('ORD-TRACK-001', '123'),
+      ).rejects.toMatchObject({
+        response: { code: 'ORDER_NOT_FOUND' },
+      });
+      await expect(
+        service.findByOrderNumberForTracking('ORD-TRACK-001', 'abcd'),
+      ).rejects.toMatchObject({
+        response: { code: 'ORDER_NOT_FOUND' },
+      });
+      await expect(
+        service.findByOrderNumberForTracking('ORD-TRACK-001', '12345'),
+      ).rejects.toMatchObject({
+        response: { code: 'ORDER_NOT_FOUND' },
+      });
+      await expect(
+        service.findByOrderNumberForTracking('ORD-TRACK-001', '12a34'),
+      ).rejects.toMatchObject({
+        response: { code: 'ORDER_NOT_FOUND' },
+      });
+      expect(orderRepository.findOne).not.toHaveBeenCalled();
+    });
+
+    it('returns order when phoneLast4 matches guestPhone, shippingAddress.phone, or customer.phone', async () => {
+      const order = {
+        id: 'ord-1',
+        orderNumber: 'ORD-TRACK-001',
+        guestPhone: '+66812345678',
+        shippingAddress: { phone: '089-876-5432' },
+        customer: { phone: '0811112222' },
+        items: [],
+        storeShippings: [],
+      };
+      orderRepository.findOne.mockResolvedValue(order);
+
+      await expect(service.findByOrderNumberForTracking('  ORD-TRACK-001  ', '5678')).resolves.toBe(
+        order,
+      );
+      await expect(service.findByOrderNumberForTracking('ORD-TRACK-001', '5432')).resolves.toBe(
+        order,
+      );
+      await expect(service.findByOrderNumberForTracking('ORD-TRACK-001', '2222')).resolves.toBe(
+        order,
+      );
+      expect(orderRepository.findOne).toHaveBeenCalledWith({
+        where: { orderNumber: 'ORD-TRACK-001' },
+        relations: trackingRelationsWithPhones,
+        withDeleted: true,
+      });
+    });
+
+    it('throws ORDER_NOT_FOUND when phoneLast4 does not match any order phone', async () => {
+      orderRepository.findOne.mockResolvedValue({
+        id: 'ord-1',
+        orderNumber: 'ORD-TRACK-001',
+        guestPhone: '0812345678',
+        shippingAddress: { phone: '0898765432' },
+        customer: { phone: '0811112222' },
+      });
+
+      await expect(
+        service.findByOrderNumberForTracking('ORD-TRACK-001', '9999'),
+      ).rejects.toMatchObject({
+        response: { code: 'ORDER_NOT_FOUND' },
+      });
+    });
+
+    it('throws ORDER_NOT_FOUND when order does not exist', async () => {
+      orderRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.findByOrderNumberForTracking('ORD-MISSING', '5678'),
+      ).rejects.toMatchObject({
+        response: { code: 'ORDER_NOT_FOUND' },
+      });
+    });
+  });
+
   describe('mapOrderTracking', () => {
     const PII_KEYS = [
       'id',
