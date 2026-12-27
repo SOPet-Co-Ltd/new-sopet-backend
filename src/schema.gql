@@ -194,6 +194,12 @@ type AdminManualPayoutType {
   storeName: String!
 }
 
+input AdminMarkOrderPaidManualInput {
+  externalReference: String
+  note: String!
+  orderId: String!
+}
+
 type AdminOrder {
   beamChargeId: String
   beamTransactionUrl: String
@@ -1151,6 +1157,7 @@ type Mutation {
   adminCreateStoreShippingOption(input: CreateShippingOptionInput!, storeId: String!): StoreShippingOptionType!
   adminDeleteStoreShippingOption(id: String!): Boolean!
   adminLogin(input: VendorLoginInput!): VendorAuthPayload!
+  adminMarkOrderPaidManual(input: AdminMarkOrderPaidManualInput!): OrderType!
   adminResendVendorEmailVerification(vendorId: String!): MessagePayload!
   adminTriggerVendorPasswordReset(vendorId: String!): MessagePayload!
   adminUpdateStoreShippingOption(id: String!, input: UpdateShippingOptionInput!): StoreShippingOptionType!
@@ -2002,7 +2009,7 @@ type Query {
   notifications(limit: Int = 50, page: Int = 1, unreadOnly: Boolean): [NotificationType!]!
   order(id: String!): OrderType!
   orderAuditLog(orderId: String!, storeId: String!): OrderAuditLogType!
-  orderTracking(orderNumber: String!): OrderTrackingType!
+  orderTracking(orderNumber: String!, phoneLast4: String!): OrderTrackingType!
   orders(filter: CustomerOrderListFilter = ALL, limit: Int = 10, page: Int = 1): OrderConnection!
   payment(guestPayToken: String, id: String!): PaymentType!
   paymentByOrderId(guestPayToken: String, orderId: String!): PaymentType!

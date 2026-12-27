@@ -9,6 +9,7 @@ import { HttpException, INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { unwrapResolverError } from '@apollo/server/errors';
@@ -52,8 +53,8 @@ import {
 } from '../src/common/utils/exception-response.util';
 
 const ORDER_TRACKING_QUERY = `
-  query OrderTracking($orderNumber: String!) {
-    orderTracking(orderNumber: $orderNumber) {
+  query OrderTracking($orderNumber: String!, $phoneLast4: String!) {
+    orderTracking(orderNumber: $orderNumber, phoneLast4: $phoneLast4) {
       orderNumber
       status
       createdAt
@@ -259,6 +260,13 @@ describe('Order tracking (e2e)', () => {
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [
+        ThrottlerModule.forRoot([
+          {
+            name: 'default',
+            ttl: 60000,
+            limit: 10,
+          },
+        ]),
         GraphQLModule.forRoot<ApolloDriverConfig>({
           driver: ApolloDriver,
           autoSchemaFile: true,
@@ -336,19 +344,26 @@ describe('Order tracking (e2e)', () => {
     }
   });
 
-  function postOrderTracking(orderNumber: string) {
-    return request(app.getHttpServer()).post('/graphql').send({
-      query: ORDER_TRACKING_QUERY,
-      variables: { orderNumber },
-    });
+  function postOrderTracking(
+    orderNumber: string,
+    phoneLast4: string,
+    headers: Record<string, string> = {},
+  ) {
+    return request(app.getHttpServer())
+      .post('/graphql')
+      .set({ 'x-sopet-client-ip': '203.0.113.50', ...headers })
+      .send({
+        query: ORDER_TRACKING_QUERY,
+        variables: { orderNumber, phoneLast4 },
+      });
   }
 
   describe('unauthenticated orderTracking success — allowlisted fields without PII', () => {
-    it('returns OrderTrackingType with correct totals, items, storeShippings, fulfillment metadata, and no PII keys when orderNumber matches a seeded order', async () => {
+    it('returns OrderTrackingType with correct totals, items, storeShippings, fulfillment metadata, and no PII keys when orderNumber and phoneLast4 match a seeded order', async () => {
       const seededOrder = buildSeededOrder();
       orderRepository.findOne.mockResolvedValue(seededOrder);
 
-      const res = await postOrderTracking(SEED_ORDER_NUMBER).expect(200);
+      const res = await postOrderTracking(SEED_ORDER_NUMBER, '5678').expect(200);
       const body = res.body as OrderTrackingSuccessBody;
 
       expect(orderRepository.findOne).toHaveBeenCalledWith({
@@ -359,6 +374,8 @@ describe('Order tracking (e2e)', () => {
           'items.productVariant.product',
           'items.productVariant.product.images',
           'storeShippings',
+          'shippingAddress',
+          'customer',
         ],
         // Soft-deleted variants remain joinable for extras (image / productId).
         withDeleted: true,
@@ -411,19 +428,19 @@ describe('Order tracking (e2e)', () => {
 
   describe('orderTracking ORDER_NOT_FOUND — anti-enumeration', () => {
     const notFoundInputs = [
-      { label: 'unknown well-formed number', orderNumber: 'ORD-NOTEXIST-XXXX' },
-      { label: 'garbage string', orderNumber: '!!!garbage' },
-      { label: 'whitespace-only trimmed input', orderNumber: '   ' },
+      { label: 'unknown well-formed number', orderNumber: 'ORD-NOTEXIST-XXXX', phoneLast4: '5678' },
+      { label: 'garbage string', orderNumber: '!!!garbage', phoneLast4: '5678' },
+      { label: 'whitespace-only trimmed input', orderNumber: '   ', phoneLast4: '5678' },
     ] as const;
 
-    it('returns identical ORDER_NOT_FOUND for unknown, garbage, and whitespace-only orderNumber inputs without Authorization', async () => {
+    it('returns identical ORDER_NOT_FOUND for unknown, garbage, whitespace-only orderNumber, and mismatched phoneLast4 inputs without Authorization', async () => {
       const errorCodes: string[] = [];
       const errorMessages: string[] = [];
 
-      for (const { orderNumber } of notFoundInputs) {
+      for (const { orderNumber, phoneLast4 } of notFoundInputs) {
         orderRepository.findOne.mockResolvedValue(null);
 
-        const res = await postOrderTracking(orderNumber).expect(200);
+        const res = await postOrderTracking(orderNumber, phoneLast4).expect(200);
         const body = res.body as OrderTrackingErrorBody;
 
         expect(body.data?.orderTracking ?? null).toBeNull();
@@ -434,9 +451,47 @@ describe('Order tracking (e2e)', () => {
         errorMessages.push(body.errors[0].message);
       }
 
+      // Existing order with wrong last 4 digits must return identical error
+      orderRepository.findOne.mockResolvedValue(buildSeededOrder());
+      const mismatchRes = await postOrderTracking(SEED_ORDER_NUMBER, '0000').expect(200);
+      const mismatchBody = mismatchRes.body as OrderTrackingErrorBody;
+      expect(mismatchBody.data?.orderTracking ?? null).toBeNull();
+      expect(mismatchBody.errors).toHaveLength(1);
+      expect(mismatchBody.errors[0].extensions.code).toBe(ORDER_NOT_FOUND_CODE);
+      expect(mismatchBody.errors[0].message).toBe(ORDER_NOT_FOUND_CODE);
+      errorCodes.push(mismatchBody.errors[0].extensions.code);
+      errorMessages.push(mismatchBody.errors[0].message);
+
       expect(new Set(errorCodes)).toEqual(new Set([ORDER_NOT_FOUND_CODE]));
       expect(new Set(errorMessages).size).toBe(1);
       expect(errorMessages[0]).toBe(ORDER_NOT_FOUND_CODE);
+    });
+
+    it('accepts phoneLast4 matching shippingAddress.phone', async () => {
+      orderRepository.findOne.mockResolvedValue(buildSeededOrder());
+
+      const res = await postOrderTracking(SEED_ORDER_NUMBER, '5432').expect(200);
+      const body = res.body as OrderTrackingSuccessBody;
+
+      expect(body.data.orderTracking.orderNumber).toBe(SEED_ORDER_NUMBER);
+    });
+
+    it('throttles repeated guesses per IP even when x-sopet-session-id changes', async () => {
+      orderRepository.findOne.mockResolvedValue(buildSeededOrder());
+
+      for (let i = 0; i < 10; i += 1) {
+        const res = await postOrderTracking(SEED_ORDER_NUMBER, '0000', {
+          'x-sopet-session-id': `spoofed-session-${i}`,
+        }).expect(200);
+        const body = res.body as OrderTrackingErrorBody;
+        expect(body.errors[0].extensions.code).toBe(ORDER_NOT_FOUND_CODE);
+      }
+
+      const throttledRes = await postOrderTracking(SEED_ORDER_NUMBER, '5678', {
+        'x-sopet-session-id': 'spoofed-session-final',
+      }).expect(200);
+      const throttledBody = throttledRes.body as OrderTrackingErrorBody;
+      expect(throttledBody.errors[0].extensions.code).toBe('TOO_MANY_REQUESTS');
     });
   });
 });

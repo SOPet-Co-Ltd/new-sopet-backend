@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'crypto';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
@@ -914,6 +915,64 @@ export class OrdersService {
     });
 
     if (!order) {
+      throw new NotFoundException({
+        code: 'ORDER_NOT_FOUND',
+        message: 'Order not found',
+      });
+    }
+
+    return order;
+  }
+
+  private extractPhoneLast4(value: string | null | undefined): string | null {
+    const normalized = normalizeThaiPhoneToLocal(value);
+    const digits = normalized.replace(/\D/g, '');
+    return digits.length >= 4 ? digits.slice(-4) : null;
+  }
+
+  private matchesOrderPhoneLast4(inputDigits: string, order: Order): boolean {
+    const candidates = [
+      this.extractPhoneLast4(order.shippingAddress?.phone),
+      this.extractPhoneLast4(order.guestPhone),
+      this.extractPhoneLast4(order.customer?.phone),
+    ].filter((value): value is string => value !== null);
+
+    const inputBuffer = Buffer.from(inputDigits, 'utf8');
+    return candidates.some((candidate) => {
+      const candidateBuffer = Buffer.from(candidate, 'utf8');
+      return (
+        inputBuffer.length === candidateBuffer.length &&
+        timingSafeEqual(inputBuffer, candidateBuffer)
+      );
+    });
+  }
+
+  async findByOrderNumberForTracking(orderNumber: string, phoneLast4: string): Promise<Order> {
+    const trimmedOrderNumber = orderNumber.trim();
+    const trimmedPhoneLast4 = String(phoneLast4 ?? '').trim();
+
+    if (!trimmedOrderNumber || !/^\d{4}$/.test(trimmedPhoneLast4)) {
+      throw new NotFoundException({
+        code: 'ORDER_NOT_FOUND',
+        message: 'Order not found',
+      });
+    }
+
+    const order = await this.orderRepository.findOne({
+      where: { orderNumber: trimmedOrderNumber },
+      relations: [
+        'items',
+        'items.productVariant',
+        'items.productVariant.product',
+        'items.productVariant.product.images',
+        'storeShippings',
+        'shippingAddress',
+        'customer',
+      ],
+      withDeleted: true,
+    });
+
+    if (!order || !this.matchesOrderPhoneLast4(trimmedPhoneLast4, order)) {
       throw new NotFoundException({
         code: 'ORDER_NOT_FOUND',
         message: 'Order not found',
