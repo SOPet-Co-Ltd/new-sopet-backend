@@ -243,7 +243,7 @@ export class IamResolver {
   }
 
   @Query(() => MyPermissionsPayload)
-  @Roles('admin', 'admin_staff')
+  @Roles('admin', 'admin_staff', 'marketing')
   async myAdminPermissions(@CurrentUser('id') userId: string, @CurrentUser('role') role: string) {
     const isOwner = this.iamService.isPlatformOwner(role);
     const perms = await this.iamService.resolveAdminPermissions(userId, role);
