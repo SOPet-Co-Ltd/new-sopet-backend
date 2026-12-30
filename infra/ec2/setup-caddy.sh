@@ -42,9 +42,11 @@ Wants=network-online.target
 Type=simple
 User=root
 Group=root
+Environment="GOMEMLIMIT=300MiB"
+MemoryMax=512M
 ExecStart=/usr/bin/caddy run --environ --config /etc/caddy/Caddyfile
 ExecReload=/usr/bin/caddy reload --config /etc/caddy/Caddyfile --force
-Restart=on-failure
+Restart=always
 RestartSec=5
 TimeoutStartSec=30
 LimitNOFILE=1048576
@@ -82,7 +84,7 @@ install_caddy_binary
 install_caddy_systemd
 fix_tls_cert_permissions
 
-mkdir -p /etc/caddy
+mkdir -p /etc/caddy /var/log/caddy
 
 # If TLS certs are missing, strip tls lines so Caddy can still serve HTTP on :443/:80.
 if grep -qE '^\s*tls ' "$CADDYFILE_SRC" \
