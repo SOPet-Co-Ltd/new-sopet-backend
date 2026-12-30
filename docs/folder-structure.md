@@ -97,6 +97,7 @@ Referenced as `${API_URL}/images/email/sopet-logo-white.png` from email template
 | `storage.config.ts`     | `AWS_*`, `CLOUDFLARE_*`, `STORAGE_PROVIDER`, `CDN_URL`                              | `AppModule`                                                                  |
 | `redis.config.ts`       | `REDIS_*`                                                                           | `AppModule`                                                                  |
 | `resend.config.ts`      | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME`                                   | `AppModule`                                                                  |
+| `ses.config.ts`         | `SES_ENABLED`, `SES_REGION`, `SES_CONFIGURATION_SET`, optional `SES_ACCESS_KEY_*`   | `AppModule`                                                                  |
 | `thaibulksms.config.ts` | `THAIBULKSMS_*`, `SMS_OTP_LOG_ONLY`                                                 | `AppModule`                                                                  |
 | `twilio.config.ts`      | `TWILIO_*`                                                                          | `AppModule`                                                                  |
 | `search.config.ts`      | `SEARCH_SMART_ENABLED`, `OPENAI_API_KEY`                                            | `AppModule`                                                                  |
