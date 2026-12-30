@@ -6,6 +6,8 @@ IMAGE_URI="${IMAGE_URI:?IMAGE_URI is required}"
 ENV_FILE="${ENV_FILE:-/opt/sopet/.env}"
 CONTAINER_NAME="${CONTAINER_NAME:-sopet-api}"
 PORT="${PORT:-3002}"
+DOCKER_MEMORY_LIMIT="${DOCKER_MEMORY_LIMIT:-1024m}"
+DOCKER_MEMORY_SWAP="${DOCKER_MEMORY_SWAP:-1792m}"
 
 echo "=== deploy.sh: start ==="
 
@@ -62,6 +64,10 @@ docker rm "$CONTAINER_NAME" 2>/dev/null || true
 if ! docker run -d \
   --name "$CONTAINER_NAME" \
   --restart unless-stopped \
+  --memory "$DOCKER_MEMORY_LIMIT" \
+  --memory-swap "$DOCKER_MEMORY_SWAP" \
+  --log-opt max-size=20m \
+  --log-opt max-file=3 \
   --env-file "$ENV_FILE" \
   -p "127.0.0.1:${PORT}:${PORT}" \
   "$IMAGE_URI"; then
