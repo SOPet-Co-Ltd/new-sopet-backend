@@ -11,15 +11,34 @@ API_PORT="${PORT:-3002}"
 CADDY_TLS_CERT="${CADDY_TLS_CERT:-/certs/origin.pem}"
 CADDY_TLS_KEY="${CADDY_TLS_KEY:-/certs/origin-key.pem}"
 CADDY_TLS_ENABLED="${CADDY_TLS_ENABLED:-true}"
+CADDY_ALLOW_HTTP_PROXY="${CADDY_ALLOW_HTTP_PROXY:-true}"
+CADDY_MAX_BODY_SIZE="${CADDY_MAX_BODY_SIZE:-11MB}"
 
 {
-  printf '{\n\temail %s\n}\n\n' "$CADDY_ADMIN_EMAIL"
+  cat <<EOF
+{
+	email ${CADDY_ADMIN_EMAIL}
+	servers {
+		timeouts {
+			read_body 30s
+			read_header 5s
+			write 30s
+			idle 60s
+		}
+	}
+}
+
+EOF
   printf '%s {\n' "$CADDY_HOSTNAME"
   if [ "$CADDY_TLS_ENABLED" = "true" ]; then
     printf '\ttls %s %s\n' "$CADDY_TLS_CERT" "$CADDY_TLS_KEY"
   fi
   cat <<EOF
 	encode gzip
+
+	request_body {
+		max_size ${CADDY_MAX_BODY_SIZE}
+	}
 
 	log {
 		output file /var/log/caddy/access.log {
@@ -41,11 +60,17 @@ CADDY_TLS_ENABLED="${CADDY_TLS_ENABLED:-true}"
 	reverse_proxy 127.0.0.1:${API_PORT}
 }
 
+EOF
+  if [ "$CADDY_ALLOW_HTTP_PROXY" = "true" ]; then
+    cat <<EOF
 # Plain HTTP on :80 — Cloudflare Full SSL still uses :443 with the origin cert.
-# Vercel SSR/BFF may call the EC2 public IP on :80 to avoid Cloudflare bot challenges
-# that return HTML challenge pages (which break GraphQL JSON parsing).
+# Set CADDY_ALLOW_HTTP_PROXY=false once all callers use HTTPS to redirect :80 -> :443.
 :80 {
 	encode gzip
+
+	request_body {
+		max_size ${CADDY_MAX_BODY_SIZE}
+	}
 
 	log {
 		output file /var/log/caddy/access.log {
@@ -67,6 +92,13 @@ CADDY_TLS_ENABLED="${CADDY_TLS_ENABLED:-true}"
 	reverse_proxy 127.0.0.1:${API_PORT}
 }
 EOF
+  else
+    cat <<EOF
+:80 {
+	redir https://${CADDY_HOSTNAME}{uri} permanent
+}
+EOF
+  fi
 } >"$OUTPUT"
 
 echo "Wrote $OUTPUT for host ${CADDY_HOSTNAME} → 127.0.0.1:${API_PORT}"
