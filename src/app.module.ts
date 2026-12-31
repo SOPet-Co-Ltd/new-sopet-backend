@@ -4,6 +4,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { APP_FILTER, APP_INTERCEPTOR, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
+import { RedisThrottlerStorage } from './common/guards/redis-throttler.storage';
+import { RedisService } from './modules/redis/redis.service';
 import appConfig from './config/app.config';
 import jwtConfig from './config/jwt.config';
 import otpConfig from './config/otp.config';
@@ -80,13 +82,20 @@ import { getPostgresSslOptions } from './database/postgres-ssl.util';
       ],
     }),
 
-    ThrottlerModule.forRoot([
-      {
-        name: 'default',
-        ttl: parseInt(process.env.API_THROTTLE_TTL_MS || '60000', 10),
-        limit: parseInt(process.env.API_THROTTLE_LIMIT || '120', 10),
-      },
-    ]),
+    ThrottlerModule.forRootAsync({
+      imports: [RedisModule],
+      inject: [RedisService],
+      useFactory: (redisService: RedisService) => ({
+        throttlers: [
+          {
+            name: 'default',
+            ttl: parseInt(process.env.API_THROTTLE_TTL_MS || '60000', 10),
+            limit: parseInt(process.env.API_THROTTLE_LIMIT || '120', 10),
+          },
+        ],
+        storage: new RedisThrottlerStorage(redisService),
+      }),
+    }),
 
     // Database
     TypeOrmModule.forRootAsync({
