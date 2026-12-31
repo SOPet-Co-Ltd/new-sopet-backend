@@ -14,9 +14,22 @@ import {
   simpleEstimator,
 } from 'graphql-query-complexity';
 
+export const DEFAULT_GRAPHQL_MAX_COMPLEXITY = 4000;
 export const DEFAULT_GRAPHQL_MAX_ROOT_FIELDS = 15;
 const MAX_LIST_MULTIPLIER = 100;
 const LIST_ARG_NAMES = ['limit', 'take', 'first', 'pageSize'] as const;
+
+export function getGraphqlMaxComplexity(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.GRAPHQL_MAX_COMPLEXITY?.trim();
+  if (!raw) {
+    return DEFAULT_GRAPHQL_MAX_COMPLEXITY;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_GRAPHQL_MAX_COMPLEXITY;
+  }
+  return Math.floor(parsed);
+}
 
 export function getGraphqlMaxRootFields(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.GRAPHQL_MAX_ROOT_FIELDS?.trim();
@@ -109,7 +122,7 @@ export function listMultiplierEstimator(options: ComplexityEstimatorArgs): numbe
  * (static validationRules cannot inspect request.variables).
  */
 export function createGraphqlComplexityPlugin(
-  maximumComplexity: number,
+  maximumComplexity: number = getGraphqlMaxComplexity(),
   maximumRootFields: number = getGraphqlMaxRootFields(),
 ): ApolloServerPlugin {
   return {
@@ -121,7 +134,7 @@ export function createGraphqlComplexityPlugin(
           if (rootFieldCount > maximumRootFields) {
             throw new GraphQLError(
               `Query has too many root fields: ${rootFieldCount}. Maximum allowed root fields: ${maximumRootFields}`,
-              { extensions: { code: 'QUERY_TOO_MANY_ROOT_FIELDS' } },
+              { extensions: { code: 'QUERY_TOO_MANY_ROOT_FIELDS', http: { status: 400 } } },
             );
           }
 
@@ -140,7 +153,7 @@ export function createGraphqlComplexityPlugin(
           if (complexity > maximumComplexity) {
             throw new GraphQLError(
               `Query is too complex: ${complexity}. Maximum allowed complexity: ${maximumComplexity}`,
-              { extensions: { code: 'QUERY_TOO_COMPLEX' } },
+              { extensions: { code: 'QUERY_TOO_COMPLEX', http: { status: 400 } } },
             );
           }
 

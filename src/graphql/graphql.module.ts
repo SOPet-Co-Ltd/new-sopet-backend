@@ -12,7 +12,10 @@ import {
   toClientError,
 } from '../common/utils/exception-response.util';
 import { reportServerError } from '../common/utils/report-server-error.util';
-import { createGraphqlComplexityPlugin } from './graphql-complexity.plugin';
+import {
+  createGraphqlComplexityPlugin,
+  getGraphqlMaxComplexity,
+} from './graphql-complexity.plugin';
 import { AppGraphqlResolver } from './app.resolver';
 import { AuthModule } from '../modules/auth/auth.module';
 import { CartModule } from '../modules/cart/cart.module';
@@ -43,7 +46,6 @@ import { GraphqlLoadersModule } from './loaders/graphql-loaders.module';
 import { GraphqlContextFactory } from './loaders/graphql-context.factory';
 
 const GRAPHQL_MAX_DEPTH = 10;
-const GRAPHQL_MAX_COMPLEXITY = 1000;
 
 @Module({
   imports: [
@@ -61,7 +63,7 @@ const GRAPHQL_MAX_COMPLEXITY = 1000;
         // Depth does not need variables. Complexity must run as a plugin so it
         // receives request.variables (createComplexityRule in validationRules cannot).
         validationRules: [depthLimit(GRAPHQL_MAX_DEPTH)],
-        plugins: [createGraphqlComplexityPlugin(GRAPHQL_MAX_COMPLEXITY)],
+        plugins: [createGraphqlComplexityPlugin(getGraphqlMaxComplexity())],
         subscriptions: {
           'graphql-ws': {
             // SOPET-M-05: wire JWT / guestPayToken from connectionParams onto the
