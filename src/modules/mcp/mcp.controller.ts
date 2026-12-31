@@ -10,7 +10,6 @@ import {
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
-import { SkipThrottle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { Public } from '../../common/decorators';
@@ -19,7 +18,6 @@ import { isMcpEnabled, mcpEndpointUrl } from './config';
 import { McpService } from './mcp.service';
 
 @Public()
-@SkipThrottle()
 @Controller('mcp')
 export class McpController {
   private readonly logger = new Logger(McpController.name);

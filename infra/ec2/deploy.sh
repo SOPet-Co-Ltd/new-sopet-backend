@@ -105,8 +105,22 @@ if [ "$health_ok" != 1 ]; then
   exit 1
 fi
 
+BFF_SIGNING_SECRET="$(grep -E '^BFF_SIGNING_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2- || true)"
+BFF_SIGNING_HEADERS=()
+if [ -n "$BFF_SIGNING_SECRET" ]; then
+  ts="$(date +%s)"
+  nonce="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || openssl rand -hex 16)"
+  sig="$(printf '%s.%s.POST./graphql' "$ts" "$nonce" | openssl dgst -sha256 -hmac "$BFF_SIGNING_SECRET" -hex | awk '{print $NF}')"
+  BFF_SIGNING_HEADERS=(
+    -H "x-sopet-ts: ${ts}"
+    -H "x-sopet-nonce: ${nonce}"
+    -H "x-sopet-sig: ${sig}"
+  )
+fi
+
 if ! curl -fsS --max-time 15 "http://127.0.0.1:${PORT}/graphql" -o /dev/null \
   -H 'content-type: application/json' \
+  "${BFF_SIGNING_HEADERS[@]}" \
   --data '{"query":"{ __typename }"}'; then
   echo "ERROR: GraphQL health check failed. Container logs:" >&2
   docker logs "$CONTAINER_NAME" --tail 150 2>&1 || true

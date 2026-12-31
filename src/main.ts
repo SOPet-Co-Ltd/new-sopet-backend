@@ -12,6 +12,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { assertProductionSecurityConfig } from './config/security-boot.util';
+import { createBffSignatureMiddleware } from './common/middleware/bff-signature.middleware';
 import { reportServerError } from './common/utils/report-server-error.util';
 import { McpService } from './modules/mcp/mcp.service';
 import { isMcpEnabled } from './modules/mcp/config';
@@ -67,6 +68,9 @@ async function bootstrap() {
   const captureRawBody: OptionsJson['verify'] = (req, _res, buf) => {
     (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
   };
+
+  // Reject unsigned HTTP /graphql requests before body parsing when BFF_SIGNING_SECRET is set.
+  app.use('/graphql', createBffSignatureMiddleware());
 
   // Path-specific smaller limits first (SOPET-L-01)
   app.use('/webhooks/beam', express.json({ limit: REST_BODY_LIMIT, verify: captureRawBody }));

@@ -1,12 +1,6 @@
 import { ExecutionContext } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
-import {
-  AppThrottlerGuard,
-  readJwtSubFromAuthorization,
-  readSessionIdFromRequest,
-  resolveThrottleTracker,
-  SESSION_ID_HEADER,
-} from './app-throttler.guard';
+import { AppThrottlerGuard, resolveThrottleTracker } from './app-throttler.guard';
 
 jest.mock('@nestjs/graphql', () => ({
   GqlExecutionContext: {
@@ -15,62 +9,50 @@ jest.mock('@nestjs/graphql', () => ({
 }));
 
 describe('resolveThrottleTracker', () => {
-  it('prefers authenticated user id over session and IP', () => {
+  it('prefers verified authenticated user id over IP', () => {
     expect(
       resolveThrottleTracker({
         user: { id: 'user-1' },
         headers: {
-          [SESSION_ID_HEADER]: 'session-1',
+          'x-sopet-session-id': 'session-1',
           'x-sopet-client-ip': '203.0.113.10',
         },
       }),
     ).toBe('user:user-1');
   });
 
-  it('reads JWT sub from Authorization when user is not populated yet', () => {
-    const payload = Buffer.from(JSON.stringify({ sub: 'jwt-user' })).toString('base64url');
+  it('ignores unverified Authorization JWT sub and falls back to client IP', () => {
+    const payload = Buffer.from(JSON.stringify({ sub: 'spoofed-jwt-user' })).toString('base64url');
     const token = `hdr.${payload}.sig`;
 
     expect(
       resolveThrottleTracker({
         headers: {
           authorization: `Bearer ${token}`,
-          [SESSION_ID_HEADER]: 'session-1',
-        },
-      }),
-    ).toBe('user:jwt-user');
-  });
-
-  it('falls back to session id from header', () => {
-    expect(
-      resolveThrottleTracker({
-        headers: {
-          [SESSION_ID_HEADER]: 'session-abc',
           'x-sopet-client-ip': '203.0.113.10',
         },
-      }),
-    ).toBe('session:session-abc');
-  });
-
-  it('reads sessionId from GraphQL variables', () => {
-    expect(
-      resolveThrottleTracker({
-        headers: {},
-        body: { variables: { sessionId: 'guest-session' } },
-      }),
-    ).toBe('session:guest-session');
-  });
-
-  it('falls back to visitor IP from x-sopet-client-ip', () => {
-    expect(
-      resolveThrottleTracker({
-        headers: { 'x-sopet-client-ip': '203.0.113.10' },
-        ip: '10.0.0.1',
       }),
     ).toBe('ip:203.0.113.10');
   });
 
-  it('returns null instead of unknown when no identity exists', () => {
+  it('ignores client-supplied x-sopet-session-id header and GraphQL variables.sessionId', () => {
+    expect(
+      resolveThrottleTracker({
+        headers: {
+          'x-sopet-session-id': 'random-session-1',
+          'x-sopet-client-ip': '203.0.113.10',
+        },
+        body: { variables: { sessionId: 'random-session-2' } },
+      }),
+    ).toBe('ip:203.0.113.10');
+  });
+
+  it('returns null instead of unknown when no verified identity or IP exists', () => {
+    expect(
+      resolveThrottleTracker({
+        headers: { 'x-sopet-session-id': 'only-session' },
+      }),
+    ).toBeNull();
     expect(resolveThrottleTracker({ headers: {} })).toBeNull();
   });
 
@@ -78,22 +60,6 @@ describe('resolveThrottleTracker', () => {
     const a = resolveThrottleTracker({ headers: { 'x-sopet-client-ip': '203.0.113.1' } });
     const b = resolveThrottleTracker({ headers: { 'x-sopet-client-ip': '203.0.113.2' } });
     expect(a).not.toBe(b);
-  });
-});
-
-describe('readJwtSubFromAuthorization / readSessionIdFromRequest', () => {
-  it('returns null for malformed Authorization', () => {
-    expect(readJwtSubFromAuthorization('Bearer not-a-jwt')).toBeNull();
-    expect(readJwtSubFromAuthorization(null)).toBeNull();
-  });
-
-  it('reads nested input.sessionId', () => {
-    expect(
-      readSessionIdFromRequest({
-        headers: {},
-        body: { variables: { input: { sessionId: 'nested-session' } } },
-      }),
-    ).toBe('nested-session');
   });
 });
 

@@ -296,6 +296,7 @@ export class AuthResolver {
 
   @Mutation(() => MessagePayload)
   @Public()
+  @UseGuards(AuthRateLimitGuard)
   async verifyEmail(
     @Args('input') input: VerifyEmailInput,
     @Context() context?: GraphqlContext,

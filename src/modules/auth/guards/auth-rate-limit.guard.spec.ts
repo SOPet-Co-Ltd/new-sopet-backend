@@ -66,8 +66,8 @@ describe('AuthRateLimitGuard', () => {
   };
   const configService = {
     get: jest.fn((key: string) => {
-      if (key === 'app.rateLimit.limit') return 2;
-      if (key === 'app.rateLimit.ttl') return 60000;
+      if (key === 'app.authRateLimit.limit') return 2;
+      if (key === 'app.authRateLimit.ttl') return 60000;
       return undefined;
     }),
   };
@@ -174,6 +174,25 @@ describe('AuthRateLimitGuard', () => {
       response: {
         code: 'RATE_LIMIT_EXCEEDED',
         details: { retryAfterSeconds: 60 },
+      },
+    });
+  });
+
+  it('defaults to strict limit of 10 when app.authRateLimit config is absent', async () => {
+    const emptyConfig = { get: jest.fn(() => undefined) } as unknown as ConfigService;
+    const defaultGuard = new AuthRateLimitGuard(
+      redisService as unknown as RedisService,
+      emptyConfig,
+    );
+    redisService.isAvailable.mockReturnValue(true);
+    redisService.incr.mockResolvedValue(11);
+    redisService.ttl.mockResolvedValue(50);
+
+    await expect(defaultGuard.canActivate(context)).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS,
+      response: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        details: { retryAfterSeconds: 50 },
       },
     });
   });
