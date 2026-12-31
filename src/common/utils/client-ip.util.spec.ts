@@ -48,6 +48,75 @@ describe('resolveClientIp', () => {
   it('slices long addresses to 45 characters', () => {
     expect(resolveClientIp({ ip: '1'.repeat(50) })).toBe('1'.repeat(45));
   });
+
+  describe('when GRAPHQL_SSR_BYPASS_SECRET is configured', () => {
+    const originalSecret = process.env.GRAPHQL_SSR_BYPASS_SECRET;
+
+    beforeEach(() => {
+      process.env.GRAPHQL_SSR_BYPASS_SECRET = 'super-secret-bypass-token';
+    });
+
+    afterEach(() => {
+      if (originalSecret === undefined) {
+        delete process.env.GRAPHQL_SSR_BYPASS_SECRET;
+      } else {
+        process.env.GRAPHQL_SSR_BYPASS_SECRET = originalSecret;
+      }
+    });
+
+    it('rejects spoofed client IP headers without matching bypass secret and uses cf-connecting-ip', () => {
+      expect(
+        resolveClientIp({
+          headers: {
+            'x-sopet-client-ip': '203.0.113.99',
+            'x-vercel-forwarded-for': '203.0.113.98',
+            'x-real-ip': '203.0.113.97',
+            'x-forwarded-for': '203.0.113.96',
+            'cf-connecting-ip': '198.51.100.42',
+          },
+          ip: '10.0.0.1',
+        }),
+      ).toBe('198.51.100.42');
+    });
+
+    it('falls back to socket IP when bypass secret is wrong and cf-connecting-ip is absent', () => {
+      expect(
+        resolveClientIp({
+          headers: {
+            'x-sopet-ssr-bypass': 'wrong-secret',
+            'x-sopet-client-ip': '203.0.113.99',
+            'x-forwarded-for': '203.0.113.96',
+          },
+          ip: '10.0.0.5',
+        }),
+      ).toBe('10.0.0.5');
+    });
+
+    it('accepts x-sopet-client-ip when x-sopet-ssr-bypass matches', () => {
+      expect(
+        resolveClientIp({
+          headers: {
+            'x-sopet-ssr-bypass': 'super-secret-bypass-token',
+            'x-sopet-client-ip': '203.0.113.10',
+            'cf-connecting-ip': '198.51.100.42',
+          },
+          ip: '10.0.0.1',
+        }),
+      ).toBe('203.0.113.10');
+    });
+
+    it('rejects bypass secret with mismatched length without throwing', () => {
+      expect(
+        resolveClientIp({
+          headers: {
+            'x-sopet-ssr-bypass': 'short',
+            'x-sopet-client-ip': '203.0.113.99',
+            'cf-connecting-ip': '198.51.100.11',
+          },
+        }),
+      ).toBe('198.51.100.11');
+    });
+  });
 });
 
 describe('readRequestHeader', () => {
