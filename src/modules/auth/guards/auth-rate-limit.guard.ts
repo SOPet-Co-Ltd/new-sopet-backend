@@ -14,6 +14,9 @@ import { RedisService } from '../../redis/redis.service';
 /** Tight per-process fallback when Redis is down/unset (SOPET-H-01). */
 const IN_MEMORY_AUTH_LIMIT = 5;
 const IN_MEMORY_AUTH_WINDOW_MS = 60_000;
+const DEFAULT_REDIS_AUTH_LIMIT = 10;
+const DEFAULT_REDIS_AUTH_TTL_MS = 60_000;
+const MAX_MEMORY_BUCKETS = 10_000;
 
 type InMemoryBucket = { count: number; resetAt: number };
 
@@ -97,13 +100,16 @@ export class AuthRateLimitGuard implements CanActivate {
   }
 
   private defaultRetryAfterSeconds(): number {
-    const ttlMs = this.configService.get<number>('app.rateLimit.ttl') ?? 60000;
+    const ttlMs =
+      this.configService.get<number>('app.authRateLimit.ttl') ?? DEFAULT_REDIS_AUTH_TTL_MS;
     return Math.ceil(ttlMs / 1000);
   }
 
   private async enforceRedisLimit(key: string): Promise<boolean> {
-    const limit = this.configService.get<number>('app.rateLimit.limit') ?? 100;
-    const ttlMs = this.configService.get<number>('app.rateLimit.ttl') ?? 60000;
+    const limit =
+      this.configService.get<number>('app.authRateLimit.limit') ?? DEFAULT_REDIS_AUTH_LIMIT;
+    const ttlMs =
+      this.configService.get<number>('app.authRateLimit.ttl') ?? DEFAULT_REDIS_AUTH_TTL_MS;
     const ttlSeconds = Math.ceil(ttlMs / 1000);
 
     const count = await this.redisService.incr(key, ttlSeconds);
@@ -147,6 +153,13 @@ export class AuthRateLimitGuard implements CanActivate {
       if (bucket.resetAt <= now) {
         this.memoryBuckets.delete(bucketKey);
       }
+    }
+    while (this.memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
+      const oldestKey = this.memoryBuckets.keys().next().value;
+      if (oldestKey === undefined) {
+        break;
+      }
+      this.memoryBuckets.delete(oldestKey);
     }
   }
 
