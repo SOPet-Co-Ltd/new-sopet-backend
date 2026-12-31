@@ -1,25 +1,34 @@
 import type { RedisService } from '../../modules/redis/redis.service';
 import { RedisThrottlerStorage } from './redis-throttler.storage';
 
-function createMockRedis(overrides: Partial<RedisService> = {}): RedisService {
+interface MockRedis {
+  isAvailable: jest.Mock<boolean, []>;
+  get: jest.Mock<Promise<string | null>, [string]>;
+  set: jest.Mock<Promise<void>, [string, string, number?]>;
+  incr: jest.Mock<Promise<number>, [string, number?]>;
+  ttl: jest.Mock<Promise<number>, [string]>;
+  del: jest.Mock<Promise<void>, [string]>;
+}
+
+function createMockRedis(overrides: Partial<MockRedis> = {}): MockRedis {
   return {
     isAvailable: jest.fn(() => true),
-    get: jest.fn(async () => null),
-    set: jest.fn(async () => undefined),
-    incr: jest.fn(async () => 1),
-    ttl: jest.fn(async () => 55),
-    del: jest.fn(async () => undefined),
+    get: jest.fn().mockResolvedValue(null),
+    set: jest.fn().mockResolvedValue(undefined),
+    incr: jest.fn().mockResolvedValue(1),
+    ttl: jest.fn().mockResolvedValue(55),
+    del: jest.fn().mockResolvedValue(undefined),
     ...overrides,
-  } as unknown as RedisService;
+  };
 }
 
 describe('RedisThrottlerStorage', () => {
   it('increments counters in Redis when available', async () => {
     const redis = createMockRedis({
-      incr: jest.fn(async () => 3),
-      ttl: jest.fn(async () => 42),
+      incr: jest.fn().mockResolvedValue(3),
+      ttl: jest.fn().mockResolvedValue(42),
     });
-    const storage = new RedisThrottlerStorage(redis);
+    const storage = new RedisThrottlerStorage(redis as unknown as RedisService);
 
     const record = await storage.increment('ip:203.0.113.10', 60_000, 120, 0, 'default');
 
@@ -34,10 +43,10 @@ describe('RedisThrottlerStorage', () => {
 
   it('sets a Redis block key when hits exceed limit and blockDuration > 0', async () => {
     const redis = createMockRedis({
-      incr: jest.fn(async () => 11),
-      ttl: jest.fn(async () => 30),
+      incr: jest.fn().mockResolvedValue(11),
+      ttl: jest.fn().mockResolvedValue(30),
     });
-    const storage = new RedisThrottlerStorage(redis);
+    const storage = new RedisThrottlerStorage(redis as unknown as RedisService);
 
     const record = await storage.increment('ip:203.0.113.10', 60_000, 10, 15_000, 'default');
 
@@ -50,7 +59,7 @@ describe('RedisThrottlerStorage', () => {
     const redis = createMockRedis({
       isAvailable: jest.fn(() => false),
     });
-    const storage = new RedisThrottlerStorage(redis);
+    const storage = new RedisThrottlerStorage(redis as unknown as RedisService);
 
     const first = await storage.increment('ip:198.51.100.1', 60_000, 2, 0, 'default');
     const second = await storage.increment('ip:198.51.100.1', 60_000, 2, 0, 'default');
@@ -62,11 +71,9 @@ describe('RedisThrottlerStorage', () => {
 
   it('falls back to in-memory storage when Redis throws', async () => {
     const redis = createMockRedis({
-      incr: jest.fn(async () => {
-        throw new Error('ECONNRESET');
-      }),
+      incr: jest.fn().mockRejectedValue(new Error('ECONNRESET')),
     });
-    const storage = new RedisThrottlerStorage(redis);
+    const storage = new RedisThrottlerStorage(redis as unknown as RedisService);
 
     const record = await storage.increment('ip:198.51.100.2', 60_000, 5, 0, 'default');
     expect(record.totalHits).toBe(1);
@@ -76,7 +83,7 @@ describe('RedisThrottlerStorage', () => {
     const redis = createMockRedis({
       isAvailable: jest.fn(() => false),
     });
-    const storage = new RedisThrottlerStorage(redis, 3);
+    const storage = new RedisThrottlerStorage(redis as unknown as RedisService, 3);
 
     await storage.increment('ip:1', 60_000, 10, 0, 'default');
     await storage.increment('ip:2', 60_000, 10, 0, 'default');
