@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { getConfiguredBffSigningSecrets, verifyBffSignatureHeaders } from './bff-signature.util';
 
 const CLIENT_IP_HEADER = 'x-sopet-client-ip';
 const CF_CONNECTING_IP_HEADER = 'cf-connecting-ip';
@@ -52,8 +53,9 @@ function hasValidSsrBypassSecret(headers: unknown, configuredSecret: string): bo
 }
 
 /**
- * Prefer the BFF-stamped visitor IP only when the request carries a valid
- * `x-sopet-ssr-bypass` shared secret (when `GRAPHQL_SSR_BYPASS_SECRET` is configured).
+ * Prefer the BFF-stamped visitor IP only when the request comes from a trusted
+ * BFF — authenticated via either a valid HMAC signature (`BFF_SIGNING_SECRET`)
+ * or a valid `x-sopet-ssr-bypass` shared secret (`GRAPHQL_SSR_BYPASS_SECRET`).
  * Otherwise trust Cloudflare's `cf-connecting-ip` and socket/proxy IP only,
  * preventing unauthenticated callers from spoofing client IP headers.
  */
@@ -70,10 +72,15 @@ export function resolveClientIp(req: unknown): string | null {
       : null);
 
   const configuredSecret = process.env.GRAPHQL_SSR_BYPASS_SECRET?.trim() ?? '';
+  const hasBffSigning = getConfiguredBffSigningSecrets().length > 0;
 
   let raw: string | null;
-  if (configuredSecret) {
-    if (hasValidSsrBypassSecret(headers, configuredSecret)) {
+  if (configuredSecret || hasBffSigning) {
+    const trustedByBypass =
+      configuredSecret.length > 0 && hasValidSsrBypassSecret(headers, configuredSecret);
+    const trustedByHmac = hasBffSigning && verifyBffSignatureHeaders(req).valid;
+
+    if (trustedByBypass || trustedByHmac) {
       raw =
         firstHop(readHeader(headers, CLIENT_IP_HEADER)) ??
         firstHop(readHeader(headers, VERCEL_FORWARDED_FOR_HEADER)) ??

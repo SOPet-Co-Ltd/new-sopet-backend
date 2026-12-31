@@ -1,3 +1,4 @@
+import { buildBffSignatureHeaders } from './bff-signature.util';
 import { readRequestHeader, resolveClientIp } from './client-ip.util';
 
 describe('resolveClientIp', () => {
@@ -115,6 +116,57 @@ describe('resolveClientIp', () => {
           },
         }),
       ).toBe('198.51.100.11');
+    });
+  });
+
+  describe('when BFF_SIGNING_SECRET is configured', () => {
+    const originalSigning = process.env.BFF_SIGNING_SECRET;
+    const originalBypass = process.env.GRAPHQL_SSR_BYPASS_SECRET;
+
+    beforeEach(() => {
+      process.env.BFF_SIGNING_SECRET = 'hmac-secret-1234567890';
+      delete process.env.GRAPHQL_SSR_BYPASS_SECRET;
+    });
+
+    afterEach(() => {
+      if (originalSigning === undefined) {
+        delete process.env.BFF_SIGNING_SECRET;
+      } else {
+        process.env.BFF_SIGNING_SECRET = originalSigning;
+      }
+      if (originalBypass === undefined) {
+        delete process.env.GRAPHQL_SSR_BYPASS_SECRET;
+      } else {
+        process.env.GRAPHQL_SSR_BYPASS_SECRET = originalBypass;
+      }
+    });
+
+    it('trusts x-sopet-client-ip when HMAC signature headers are valid', () => {
+      const signedHeaders = buildBffSignatureHeaders('hmac-secret-1234567890', 'POST', '/graphql');
+      expect(
+        resolveClientIp({
+          method: 'POST',
+          originalUrl: '/graphql',
+          headers: {
+            ...signedHeaders,
+            'x-sopet-client-ip': '203.0.113.10',
+            'cf-connecting-ip': '198.51.100.42',
+          },
+        }),
+      ).toBe('203.0.113.10');
+    });
+
+    it('rejects spoofed x-sopet-client-ip when HMAC signature headers are missing', () => {
+      expect(
+        resolveClientIp({
+          method: 'POST',
+          originalUrl: '/graphql',
+          headers: {
+            'x-sopet-client-ip': '203.0.113.99',
+            'cf-connecting-ip': '198.51.100.42',
+          },
+        }),
+      ).toBe('198.51.100.42');
     });
   });
 });
