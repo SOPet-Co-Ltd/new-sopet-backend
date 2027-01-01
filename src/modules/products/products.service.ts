@@ -614,6 +614,7 @@ export class ProductsService {
       status,
       allStatuses,
       listingKind,
+      includeSpecial,
       petTypeIds,
       brandIds,
       minPrice,
@@ -630,6 +631,7 @@ export class ProductsService {
       status,
       allStatuses,
       listingKind,
+      includeSpecial,
       petTypeIds,
       brandIds,
       minPrice,
@@ -715,6 +717,7 @@ export class ProductsService {
       status?: ProductStatus;
       allStatuses?: boolean;
       listingKind?: ProductListingKind;
+      includeSpecial?: boolean;
       petTypeIds?: string[];
       brandIds?: string[];
       minPrice?: number;
@@ -730,6 +733,7 @@ export class ProductsService {
       status,
       allStatuses,
       listingKind,
+      includeSpecial,
       petTypeIds,
       brandIds,
       minPrice,
@@ -798,7 +802,12 @@ export class ProductsService {
       queryBuilder.andWhere('product.basePrice <= :maxPrice', { maxPrice });
     }
 
-    applyPublicListingKindFilter(queryBuilder, 'product', { listingKind, allStatuses });
+    applyPublicListingKindFilter(queryBuilder, 'product', {
+      search,
+      listingKind,
+      allStatuses,
+      includeSpecial,
+    });
   }
 
   private applyProductSorting(

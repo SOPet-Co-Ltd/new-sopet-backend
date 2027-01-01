@@ -285,6 +285,7 @@ export class ProductsResolver {
     @Args('sortOrder', { nullable: true }) sortOrder?: 'ASC' | 'DESC',
     @Args('sessionId', { nullable: true }) sessionId?: string,
     @Args('searchContext', { nullable: true }) searchContext?: SearchContextInput,
+    @Args('includeSpecial', { nullable: true }) includeSpecial?: boolean,
     @Context() context?: GraphqlContext,
   ): Promise<ProductConnection> {
     const cappedLimit = clampPublicProductsLimit(limit);
@@ -300,6 +301,7 @@ export class ProductsResolver {
       minPrice,
       maxPrice,
       status: ProductStatus.PUBLISHED,
+      includeSpecial,
       page,
       limit: cappedLimit,
       sortBy,

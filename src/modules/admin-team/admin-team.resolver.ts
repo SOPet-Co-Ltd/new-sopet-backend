@@ -214,6 +214,32 @@ export class AdminTeamResolver {
     return mapMember(user);
   }
 
+  @Mutation(() => Boolean)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'admin_staff')
+  @RequireAdminPermission('admin.team.remove')
+  async removeAdminMember(
+    @CurrentUser('id') actorId: string,
+    @CurrentUser('email') actorEmail: string | undefined,
+    @Args('userId') userId: string,
+    @Context() context?: GraphqlContext,
+  ): Promise<boolean> {
+    const result = await this.adminTeamService.removeAdminMember(actorId, userId);
+
+    await this.auditLogsService.log({
+      actorType: AuditActorType.ADMIN,
+      actorId,
+      actorLabel: actorEmail ?? null,
+      action: AuditAction.ADMIN_MEMBER_REMOVED,
+      resourceType: AuditResourceType.USER,
+      resourceId: userId,
+      metadata: { email: result.email, mode: result.mode },
+      ...getAuditRequestContext(context?.req),
+    });
+
+    return true;
+  }
+
   @Query(() => AdminInvitationType)
   @Public()
   async getAdminInvitationByToken(@Args('token') token: string): Promise<AdminInvitationType> {
