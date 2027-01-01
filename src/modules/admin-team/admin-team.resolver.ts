@@ -15,12 +15,18 @@ import { AdminTeamService } from './admin-team.service';
 import {
   AdminInvitationType,
   AdminTeamMemberType,
+  MyPendingAdminInvitationType,
   VendorAuthPayload,
 } from '../../graphql/models/types';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Public } from '../../common/decorators/public.decorator';
-import { CurrentUser, RequireAdminPermission, Roles } from '../../common/decorators';
+import {
+  AllowSuspendedStore,
+  CurrentUser,
+  RequireAdminPermission,
+  Roles,
+} from '../../common/decorators';
 import {
   AdminInvitation,
   AdminInvitationPlatformRole,
@@ -91,13 +97,33 @@ export class AdminTeamResolver {
     return members.map(mapMember);
   }
 
+  @Query(() => [MyPendingAdminInvitationType])
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('vendor', 'admin', 'admin_staff')
+  @AllowSuspendedStore()
+  async myPendingAdminInvitations(
+    @CurrentUser('email') email: string,
+  ): Promise<MyPendingAdminInvitationType[]> {
+    if (!email) {
+      return [];
+    }
+    const invitations = await this.adminTeamService.findPendingInvitationsForEmail(email);
+    return invitations.map((inv) => ({
+      id: inv.id,
+      email: inv.email,
+      role: inv.role,
+      token: inv.token,
+      expiresAt: inv.expiresAt.toISOString(),
+    }));
+  }
+
   @Query(() => [AdminInvitationType])
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'admin_staff')
   @RequireAdminPermission('admin.team.read')
   async pendingAdminInvitations(): Promise<AdminInvitationType[]> {
     const invitations = await this.adminTeamService.findPendingInvitations();
-    return invitations.map(mapInvitation);
+    return invitations.map((inv) => mapInvitation(inv));
   }
 
   @Mutation(() => AdminInvitationType)
@@ -191,8 +217,41 @@ export class AdminTeamResolver {
   @Query(() => AdminInvitationType)
   @Public()
   async getAdminInvitationByToken(@Args('token') token: string): Promise<AdminInvitationType> {
-    const invitation = await this.adminTeamService.previewInvitationByToken(token);
-    return mapInvitation(invitation);
+    const { invitation, userExists } = await this.adminTeamService.previewInvitationByToken(token);
+    return mapInvitation(invitation, userExists);
+  }
+
+  @Mutation(() => VendorAuthPayload)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('vendor', 'admin', 'admin_staff')
+  @AllowSuspendedStore()
+  async acceptAdminInvitationAsExistingUser(
+    @Args('token') token: string,
+    @CurrentUser('id') userId: string,
+    @Context() context?: GraphqlContext,
+  ): Promise<VendorAuthPayload> {
+    const user = await this.adminTeamService.acceptInvitationForExistingUser(token, userId);
+
+    await this.auditLogsService.log({
+      actorType: AuditActorType.SYSTEM,
+      actorId: user.id,
+      actorLabel: user.fullName || user.email,
+      action: AuditAction.ADMIN_INVITATION_ACCEPTED,
+      resourceType: AuditResourceType.USER,
+      resourceId: user.id,
+      metadata: { email: user.email, method: 'existing_user_token' },
+      ...getAuditRequestContext(context?.req),
+    });
+
+    const result = await this.authService.switchPortal(userId, 'admin');
+
+    return {
+      tokens: {
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+      },
+      user: mapUserProfile(result.user as User, result.storeId, result.activeRole),
+    };
   }
 
   @Mutation(() => VendorAuthPayload)
@@ -251,12 +310,13 @@ function mapMember(user: User): AdminTeamMemberType {
   };
 }
 
-function mapInvitation(invitation: AdminInvitation): AdminInvitationType {
+function mapInvitation(invitation: AdminInvitation, userExists?: boolean): AdminInvitationType {
   return {
     id: invitation.id,
     email: invitation.email,
     status: invitation.status,
     role: invitation.role,
     expiresAt: invitation.expiresAt.toISOString(),
+    ...(userExists !== undefined ? { userExists } : {}),
   };
 }

@@ -164,6 +164,7 @@ type AdminInvitationType {
   id: String!
   role: String!
   status: String!
+  userExists: Boolean
 }
 
 type AdminManualPayoutConnection {
@@ -1148,9 +1149,11 @@ type MessagePayload {
 
 type Mutation {
   acceptAdminInvitation(input: AcceptAdminInvitationInput!): VendorAuthPayload!
+  acceptAdminInvitationAsExistingUser(token: String!): VendorAuthPayload!
   acceptStoreInvitation(token: String!): StoreMemberType!
   acceptStoreMemberInvitation(input: AcceptStoreMemberInvitationInput!): VendorAuthPayload!
   acceptVendorInvitation(input: AcceptVendorInvitationInput!): VendorAuthPayload!
+  acceptVendorInvitationAsExistingUser(token: String!): VendorAuthPayload!
   acknowledgeVendorOrder(orderId: String!, storeId: String): OrderType!
   addFavorite(input: FavoriteProductInput!): FavoriteType!
   addPaymentMethod(input: AddPaymentMethodInput!): SavedPaymentMethodType!
@@ -1301,6 +1304,7 @@ type Mutation {
   shipVendorOrder(input: ShipVendorOrderInput!, storeId: String): OrderType!
   submitStoreReactivationRequest(input: SubmitStoreReactivationRequestInput!): StoreReactivationRequestType!
   submitStoreRequest(input: SubmitStoreRequestInput!): StoreRequestType!
+  switchPortal(input: SwitchPortalInput!): VendorAuthPayload!
   switchStore(input: SwitchStoreInput!): VendorAuthPayload!
   syncProductVariants(productId: String!, variants: [SyncProductVariantItemInput!]!): [ProductVariantType!]!
   togglePromotion(id: String!, isActive: Boolean!): PromotionType!
@@ -1357,6 +1361,14 @@ type Mutation {
   verifyCustomerPhoneAsAdmin(id: String!): AdminCustomerType!
   verifyEmail(input: VerifyEmailInput!): MessagePayload!
   verifyStoreBankAccount(storeId: String!): AdminStoreType!
+}
+
+type MyPendingAdminInvitationType {
+  email: String!
+  expiresAt: String!
+  id: String!
+  role: String!
+  token: String!
 }
 
 type MyPendingStoreInvitationType {
@@ -1979,6 +1991,7 @@ type Query {
   getAdminInvitationByToken(token: String!): AdminInvitationType!
   getPasswordResetTokenStatus(token: String!): PasswordResetTokenStatusType!
   getStoreInvitationByToken(token: String!): StoreInvitationPreviewType!
+  getVendorInvitationByToken(token: String!): VendorInvitationPreviewType!
 
   """GraphQL API health check"""
   health: HealthStatus!
@@ -1999,7 +2012,9 @@ type Query {
   myAdminPermissions: MyPermissionsPayload!
   myBrandProposals: [BrandType!]!
   myCategoryProposals: [CategoryType!]!
+  myPendingAdminInvitations: [MyPendingAdminInvitationType!]!
   myPendingStoreInvitations: [MyPendingStoreInvitationType!]!
+  myPendingVendorInvitations: [VendorInvitationType!]!
   myPetTypeProposals: [PetTypeType!]!
   myReviews(limit: Int = 50, offset: Int = 0): [CustomerReviewType!]!
   myStore(storeId: String): MyStoreType!
@@ -2608,6 +2623,11 @@ type Subscription {
   paymentStatusUpdated(guestPayToken: String, orderId: String, paymentId: String): PaymentType!
 }
 
+input SwitchPortalInput {
+  portal: String!
+  storeId: String
+}
+
 input SwitchStoreInput {
   storeId: String!
 }
@@ -3025,6 +3045,7 @@ input UpsertIamRoleInput {
 }
 
 type UserProfile {
+  availablePortals: [String!]!
   email: String!
   emailVerified: Boolean!
   fullName: String!
@@ -3135,6 +3156,13 @@ type VendorCustomerType {
   isVerified: Boolean!
   lastLoginAt: DateTime
   phone: String!
+}
+
+type VendorInvitationPreviewType {
+  email: String!
+  expiresAt: String!
+  status: String!
+  userExists: Boolean!
 }
 
 type VendorInvitationType {

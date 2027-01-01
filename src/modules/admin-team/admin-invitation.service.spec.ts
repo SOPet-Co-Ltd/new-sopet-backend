@@ -56,10 +56,19 @@ describe('AdminInvitationService', () => {
   });
 
   describe('invite', () => {
-    it('rejects inviting an email that already has an account', async () => {
-      userRepository.findOne.mockResolvedValue({ id: 'user-1' });
+    it('rejects inviting an email that already has an admin account', async () => {
+      userRepository.findOne.mockResolvedValue({ id: 'user-1', role: UserRole.ADMIN });
 
       await expect(service.invite('taken@sopet.org', 'admin-1')).rejects.toThrow(ConflictException);
+    });
+
+    it('allows inviting an email that currently has a vendor-only account', async () => {
+      userRepository.findOne.mockResolvedValue({ id: 'vendor-1', role: UserRole.VENDOR });
+      invitationRepository.findOne.mockResolvedValue(null);
+
+      const result = await service.invite('vendor@sopet.org', 'admin-1');
+
+      expect(result.email).toBe('vendor@sopet.org');
     });
 
     it('rejects inviting an email with an existing pending invitation', async () => {
@@ -72,18 +81,83 @@ describe('AdminInvitationService', () => {
   });
 
   describe('previewByToken', () => {
-    it('returns the invitation for a valid token so the accept page can show the invited email', async () => {
+    it('returns the invitation and userExists for a valid token so the accept page can show the invited email', async () => {
       invitationRepository.findOne.mockResolvedValue(pendingInvitation);
+      userRepository.findOne.mockResolvedValue(null);
 
       const result = await service.previewByToken('valid-token');
 
-      expect(result.email).toBe('newadmin@sopet.org');
+      expect(result.invitation.email).toBe('newadmin@sopet.org');
+      expect(result.userExists).toBe(false);
     });
 
     it('throws NotFoundException for an unknown token', async () => {
       invitationRepository.findOne.mockResolvedValue(null);
 
       await expect(service.previewByToken('missing')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('findPendingForEmail', () => {
+    it('queries pending unexpired invitations for the lowercased email', async () => {
+      invitationRepository.find = jest.fn().mockResolvedValue([pendingInvitation]);
+
+      const result = await service.findPendingForEmail('NewAdmin@Sopet.org');
+
+      expect(result).toHaveLength(1);
+      expect(invitationRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            email: 'newadmin@sopet.org',
+            status: AdminInvitationStatus.PENDING,
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('acceptForExistingUser', () => {
+    it('upgrades a vendor account while preserving hasVendorAccess', async () => {
+      invitationRepository.findOne.mockResolvedValue({
+        ...pendingInvitation,
+        email: 'vendor@sopet.org',
+        role: AdminInvitationPlatformRole.MARKETING,
+      });
+      userRepository.findOne.mockResolvedValue({
+        id: 'vendor-1',
+        email: 'vendor@sopet.org',
+        role: UserRole.VENDOR,
+        hasVendorAccess: false,
+        adminRoleId: null,
+      });
+
+      const saved = await service.acceptForExistingUser('valid-token', 'vendor-1');
+
+      expect(saved.role).toBe(UserRole.ADMIN_STAFF);
+      expect(saved.adminRoleId).toBe('marketing-role-id');
+      expect(saved.hasVendorAccess).toBe(true);
+      expect(invitationRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: AdminInvitationStatus.ACCEPTED }),
+      );
+    });
+
+    it('rejects accepting an admin invitation when the user already has an admin role', async () => {
+      invitationRepository.findOne.mockResolvedValue({
+        ...pendingInvitation,
+        email: 'admin@sopet.org',
+        role: AdminInvitationPlatformRole.MARKETING,
+      });
+      userRepository.findOne.mockResolvedValue({
+        id: 'admin-1',
+        email: 'admin@sopet.org',
+        role: UserRole.ADMIN,
+        adminRoleId: null,
+      });
+
+      await expect(service.acceptForExistingUser('valid-token', 'admin-1')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(userRepository.save).not.toHaveBeenCalled();
     });
   });
 

@@ -188,6 +188,7 @@ export class StoreTeamService {
       passwordHash,
       fullName: fullName.trim(),
       role: UserRole.VENDOR,
+      hasVendorAccess: true,
     });
     const savedUser = await this.userRepository.save(user);
 
@@ -286,6 +287,11 @@ export class StoreTeamService {
       storeRoleId: invitation.storeRoleId,
     });
     const savedMember = await this.memberRepository.save(member);
+
+    if (!user.hasVendorAccess) {
+      user.hasVendorAccess = true;
+      await this.userRepository.save(user);
+    }
 
     invitation.status = StoreMemberInvitationStatus.ACCEPTED;
     invitation.acceptedAt = new Date();

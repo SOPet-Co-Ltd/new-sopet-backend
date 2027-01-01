@@ -3,9 +3,10 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import { randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import {
@@ -13,6 +14,7 @@ import {
   VendorInvitationStatus,
 } from '../../database/entities/vendor-invitation.entity';
 import { User, UserRole } from '../../database/entities/user.entity';
+import { canAccessVendorPortal } from '../../common/utils/platform-roles.util';
 import { EmailDeliveryService } from '../email/email-delivery.service';
 
 @Injectable()
@@ -31,7 +33,7 @@ export class VendorInvitationService {
     const existingUser = await this.userRepository.findOne({
       where: { email: normalizedEmail },
     });
-    if (existingUser) {
+    if (existingUser && canAccessVendorPortal(existingUser)) {
       throw new ConflictException({
         code: 'EMAIL_EXISTS',
         message: 'Email already registered',
@@ -71,7 +73,48 @@ export class VendorInvitationService {
     });
   }
 
-  async accept(token: string, password: string, fullName: string): Promise<User> {
+  async findPendingForEmail(email: string): Promise<VendorInvitation[]> {
+    return this.invitationRepository.find({
+      where: {
+        email: email.toLowerCase(),
+        status: VendorInvitationStatus.PENDING,
+        expiresAt: MoreThan(new Date()),
+      },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async previewByToken(token: string): Promise<{
+    email: string;
+    status: VendorInvitationStatus;
+    expiresAt: Date;
+    userExists: boolean;
+  }> {
+    const invitation = await this.invitationRepository.findOne({
+      where: { token },
+    });
+
+    if (!invitation) {
+      throw new NotFoundException({
+        code: 'INVITATION_NOT_FOUND',
+        message: 'Invitation not found',
+      });
+    }
+
+    const existingUser = await this.userRepository.findOne({
+      where: { email: invitation.email.toLowerCase() },
+      select: ['id'],
+    });
+
+    return {
+      email: invitation.email,
+      status: invitation.status,
+      expiresAt: invitation.expiresAt,
+      userExists: Boolean(existingUser),
+    };
+  }
+
+  private async findValidPendingInvitation(token: string): Promise<VendorInvitation> {
     const invitation = await this.invitationRepository.findOne({
       where: { token },
     });
@@ -99,12 +142,47 @@ export class VendorInvitationService {
       });
     }
 
+    return invitation;
+  }
+
+  async acceptForExistingUser(token: string, userId: string): Promise<User> {
+    const invitation = await this.findValidPendingInvitation(token);
+
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found',
+      });
+    }
+
+    if (user.email.toLowerCase() !== invitation.email.toLowerCase()) {
+      throw new ForbiddenException({
+        code: 'INVITATION_EMAIL_MISMATCH',
+        message: 'Invitation email does not match your account',
+      });
+    }
+
+    user.hasVendorAccess = true;
+    const savedUser = await this.userRepository.save(user);
+
+    invitation.status = VendorInvitationStatus.ACCEPTED;
+    invitation.acceptedAt = new Date();
+    await this.invitationRepository.save(invitation);
+
+    return savedUser;
+  }
+
+  async accept(token: string, password: string, fullName: string): Promise<User> {
+    const invitation = await this.findValidPendingInvitation(token);
+
     const passwordHash = await bcrypt.hash(password, 12);
     const user = this.userRepository.create({
       email: invitation.email,
       passwordHash,
       fullName: fullName.trim(),
       role: UserRole.VENDOR,
+      hasVendorAccess: true,
     });
     const savedUser = await this.userRepository.save(user);
 
