@@ -1270,6 +1270,7 @@ type Mutation {
   rejectStoreReactivationRequest(input: RejectStoreReactivationRequestInput!): StoreReactivationRequestType!
   rejectStoreRequest(input: RejectStoreRequestInput!): StoreRequestType!
   rejectTag(id: String!): TagType!
+  removeAdminMember(userId: String!): Boolean!
   removeCartItem(input: RemoveCartItemInput!): CartType!
   removeFavorite(input: FavoriteProductInput!): Boolean!
   removeStoreMember(memberId: String!, storeId: String): Boolean!

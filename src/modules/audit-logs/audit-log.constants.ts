@@ -30,6 +30,8 @@ export const AuditAction = {
   ADMIN_INVITATION_REVOKED: 'admin.invitation_revoked',
   ADMIN_INVITATION_ACCEPTED: 'admin.invitation_accepted',
   ADMIN_STATUS_CHANGED: 'admin.status_changed',
+  ADMIN_MEMBER_REMOVED: 'admin.member_removed',
+  STORE_MEMBER_REMOVED: 'store.member_removed',
   TAXONOMY_CATEGORY_CREATED: 'taxonomy.category.created',
   TAXONOMY_CATEGORY_UPDATED: 'taxonomy.category.updated',
   TAXONOMY_CATEGORY_DELETED: 'taxonomy.category.deleted',

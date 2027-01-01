@@ -896,7 +896,7 @@ export class StoresResolver {
 
   @Query(() => [StoreMemberType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'vendor')
+  @Roles('admin', 'admin_staff', 'vendor')
   async storeMembers(
     @CurrentUser('id') userId: string,
     @CurrentUser('role') role: string,
@@ -909,7 +909,9 @@ export class StoresResolver {
       jwtStoreId,
       argsStoreId,
     );
-    await this.storesService.assertStoreOwnerIfVendor(role, userId, storeId);
+    await this.storesService.assertStoreOwnerIfVendor(role, userId, storeId, {
+      adminPermission: 'admin.stores.read',
+    });
     const members = await this.storeTeamService.listMembers(storeId);
     return members.map(mapStoreMember);
   }
@@ -1081,13 +1083,15 @@ export class StoresResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'vendor')
+  @Roles('admin', 'admin_staff', 'vendor')
   async removeStoreMember(
     @Args('memberId') memberId: string,
     @CurrentUser('role') role: string,
     @CurrentUser('id') userId: string,
+    @CurrentUser('email') actorEmail: string | undefined,
     @CurrentUser('storeId') jwtStoreId?: string,
     @Args('storeId', { nullable: true }) argsStoreId?: string,
+    @Context() context?: GraphqlContext,
   ): Promise<boolean> {
     const storeId = await this.storesService.resolveActorStoreId(
       role,
@@ -1095,8 +1099,29 @@ export class StoresResolver {
       jwtStoreId,
       argsStoreId,
     );
-    await this.storesService.assertStoreOwnerIfVendor(role, userId, storeId);
-    await this.storeTeamService.removeMember(storeId, memberId);
+    await this.storesService.assertStoreOwnerIfVendor(role, userId, storeId, {
+      vendorPermission: 'vendor.team.remove',
+      adminPermission: 'admin.stores.update',
+    });
+    const removed = await this.storeTeamService.removeMember(storeId, memberId);
+
+    const isAdminActor = role === 'admin' || role === 'admin_staff' || role === 'marketing';
+    await this.auditLogsService.log({
+      actorType: isAdminActor ? AuditActorType.ADMIN : AuditActorType.VENDOR,
+      actorId: userId,
+      actorLabel: actorEmail ?? null,
+      action: AuditAction.STORE_MEMBER_REMOVED,
+      resourceType: AuditResourceType.STORE,
+      resourceId: storeId,
+      metadata: {
+        memberId,
+        targetUserId: removed.userId,
+        targetEmail: removed.email,
+        targetRole: removed.role,
+      },
+      ...getAuditRequestContext(context?.req),
+    });
+
     return true;
   }
 
