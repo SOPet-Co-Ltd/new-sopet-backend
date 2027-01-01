@@ -56,6 +56,12 @@ export class ProductQueryDto {
   listingKind?: ProductListingKind;
 
   @ApiPropertyOptional({
+    description: 'Include special (search-only) products in browse listings (e.g. for sitemap/SEO)',
+  })
+  @IsOptional()
+  includeSpecial?: boolean;
+
+  @ApiPropertyOptional({
     description: 'Filter by approved pet type IDs',
     type: [String],
   })

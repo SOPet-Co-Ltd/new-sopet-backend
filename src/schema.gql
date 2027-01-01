@@ -2064,7 +2064,7 @@ type Query {
   productReviews(limit: Int = 100, page: Int = 1, productId: String!): [ReviewType!]!
   productSearchKeywords(productId: String!): ProductSearchKeywordsType!
   productVariantSyncImpact(productId: String!, variants: [SyncProductVariantItemInput!]!): ProductVariantSyncImpactType!
-  products(brandIds: [String!], category: String, limit: Int = 20, maxPrice: Int, minPrice: Int, page: Int = 1, petTypeIds: [String!], search: String, searchContext: SearchContextInput, sessionId: String, sortBy: String, sortOrder: String, storeId: String, tag: String): ProductConnection!
+  products(brandIds: [String!], category: String, includeSpecial: Boolean, limit: Int = 20, maxPrice: Int, minPrice: Int, page: Int = 1, petTypeIds: [String!], search: String, searchContext: SearchContextInput, sessionId: String, sortBy: String, sortOrder: String, storeId: String, tag: String): ProductConnection!
   promotion(id: String!): PromotionType!
   recommendedProducts(excludeProductIds: [String!], limit: Int = 50, searchContext: SearchContextInput, sessionId: String, shuffleSeed: String): [ProductType!]!
   rejectedBrands: [BrandType!]!

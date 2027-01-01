@@ -991,7 +991,7 @@ describe('ProductsService', () => {
     expect(productRepository.find).toHaveBeenCalled();
   });
 
-  it('includes special products in browse listings without search', async () => {
+  it('excludes special products from browse listings without search', async () => {
     const idQb = {
       andWhere: jest.fn().mockReturnThis(),
       innerJoin: jest.fn().mockReturnThis(),
@@ -1015,8 +1015,37 @@ describe('ProductsService', () => {
 
     await service.findAll({ page: 1, limit: 10 });
 
-    expect(idQb.andWhere).not.toHaveBeenCalledWith('product.listingKind = :listingKind', {
-      listingKind: ProductListingKind.NORMAL,
+    expect(idQb.andWhere).toHaveBeenCalledWith('product.listingKind = :normalListingKind', {
+      normalListingKind: ProductListingKind.NORMAL,
+    });
+  });
+
+  it('includes special products in browse listings when includeSpecial is true', async () => {
+    const idQb = {
+      andWhere: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      setParameter: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      distinct: jest.fn().mockReturnThis(),
+      offset: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([]),
+    };
+    const countQb = {
+      andWhere: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      getRawOne: jest.fn().mockResolvedValue({ cnt: '0' }),
+    };
+    productRepository.createQueryBuilder.mockReturnValueOnce(idQb).mockReturnValueOnce(countQb);
+
+    await service.findAll({ page: 1, limit: 10, includeSpecial: true });
+
+    expect(idQb.andWhere).not.toHaveBeenCalledWith('product.listingKind = :normalListingKind', {
+      normalListingKind: ProductListingKind.NORMAL,
     });
   });
 
