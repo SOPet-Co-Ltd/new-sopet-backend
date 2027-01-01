@@ -16,6 +16,7 @@ import {
   BankAccountVerificationStatus,
 } from '../../database/entities/store.entity';
 import { User, UserRole } from '../../database/entities/user.entity';
+import { canAccessVendorPortal } from '../../common/utils/platform-roles.util';
 import { StoreMember, StoreMemberRole } from '../../database/entities/store-member.entity';
 import { Order } from '../../database/entities/order.entity';
 import { OrderItem } from '../../database/entities/order-item.entity';
@@ -229,6 +230,7 @@ export class StoresService {
       passwordHash,
       fullName: ownerFullName,
       role: UserRole.VENDOR,
+      hasVendorAccess: true,
     });
     await this.userRepository.save(user);
 
@@ -959,9 +961,9 @@ export class StoresService {
     }
 
     const owner = await this.userRepository.findOne({
-      where: { id: input.ownerUserId, role: UserRole.VENDOR },
+      where: { id: input.ownerUserId },
     });
-    if (!owner) {
+    if (!owner || !canAccessVendorPortal(owner)) {
       throw new NotFoundException({
         code: 'VENDOR_NOT_FOUND',
         message: 'Vendor user not found',
@@ -1197,7 +1199,9 @@ export class StoresService {
 
     const search = params.search?.trim();
     const applyFilters = (qb: ReturnType<Repository<User>['createQueryBuilder']>) => {
-      qb.where('vendor.role = :role', { role: UserRole.VENDOR });
+      qb.where('(vendor.role = :role OR vendor.has_vendor_access = true)', {
+        role: UserRole.VENDOR,
+      });
       if (isActive !== undefined) {
         qb.andWhere('vendor.is_active = :isActive', { isActive });
       }
@@ -1242,10 +1246,10 @@ export class StoresService {
 
   async findVendorById(id: string): Promise<User> {
     const user = await this.userRepository.findOne({
-      where: { id, role: UserRole.VENDOR },
+      where: { id },
       relations: ['ownedStores'],
     });
-    if (!user) {
+    if (!user || !canAccessVendorPortal(user)) {
       throw new NotFoundException({
         code: 'VENDOR_NOT_FOUND',
         message: 'Vendor not found',
@@ -1510,6 +1514,7 @@ export class StoresService {
       passwordHash,
       fullName: input.fullName.trim(),
       role: UserRole.VENDOR,
+      hasVendorAccess: true,
     });
     return this.userRepository.save(user);
   }

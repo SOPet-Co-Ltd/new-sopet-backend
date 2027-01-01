@@ -839,6 +839,8 @@ describe('StoresService', () => {
     it('returns revenue stats, memberships, and synthesized activities', async () => {
       const vendor = {
         id: 'vendor-1',
+        role: UserRole.VENDOR,
+        hasVendorAccess: true,
         createdAt: new Date('2025-01-01T00:00:00Z'),
         lastLoginAt: new Date('2026-01-10T08:00:00Z'),
         ownedStores: [
