@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { AdminInvitationPlatformRole } from '../../database/entities/admin-invitation.entity';
 import { User, UserRole } from '../../database/entities/user.entity';
+import { Store } from '../../database/entities/store.entity';
+import { StoreMember } from '../../database/entities/store-member.entity';
 import { AdminInvitationService } from './admin-invitation.service';
 import { EmailDeliveryService } from '../email/email-delivery.service';
 import { AdminInvitation } from '../../database/entities/admin-invitation.entity';
@@ -12,6 +14,10 @@ export class AdminTeamService {
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    @InjectRepository(Store)
+    private readonly storeRepository: Repository<Store>,
+    @InjectRepository(StoreMember)
+    private readonly storeMemberRepository: Repository<StoreMember>,
     private readonly adminInvitationService: AdminInvitationService,
     private readonly emailDelivery: EmailDeliveryService,
   ) {}
@@ -97,5 +103,62 @@ export class AdminTeamService {
 
     user.isActive = isActive;
     return this.userRepository.save(user);
+  }
+
+  async removeAdminMember(
+    actorId: string,
+    userId: string,
+  ): Promise<{ mode: 'demoted' | 'deleted'; email: string }> {
+    if (actorId === userId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You cannot remove your own account',
+      });
+    }
+
+    const user = await this.userRepository.findOne({
+      where: { id: userId, role: In([UserRole.ADMIN, UserRole.ADMIN_STAFF, UserRole.MARKETING]) },
+    });
+    if (!user) {
+      throw new NotFoundException({
+        code: 'PLATFORM_STAFF_NOT_FOUND',
+        message: 'Platform staff user not found',
+      });
+    }
+
+    if (user.role === UserRole.ADMIN && user.isActive) {
+      const ownerCount = await this.userRepository.count({
+        where: { role: UserRole.ADMIN, isActive: true },
+      });
+      if (ownerCount <= 1) {
+        throw new ForbiddenException({
+          code: 'LAST_OWNER',
+          message: 'Cannot remove the last platform owner',
+        });
+      }
+    }
+
+    const [ownedStoreCount, membershipCount] = await Promise.all([
+      this.storeRepository.count({ where: { ownerId: user.id } }),
+      this.storeMemberRepository.count({ where: { userId: user.id } }),
+    ]);
+
+    const keepVendorAccount = user.hasVendorAccess || ownedStoreCount > 0 || membershipCount > 0;
+    const email = user.email;
+
+    user.adminRoleId = null;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+
+    if (keepVendorAccount) {
+      user.role = UserRole.VENDOR;
+      user.hasVendorAccess = true;
+      await this.userRepository.save(user);
+      return { mode: 'demoted', email };
+    }
+
+    user.isActive = false;
+    await this.userRepository.save(user);
+    await this.userRepository.softRemove(user);
+    return { mode: 'deleted', email };
   }
 }

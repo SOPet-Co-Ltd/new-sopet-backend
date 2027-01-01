@@ -655,12 +655,20 @@ export class StoresService {
     role: string | undefined,
     userId: string,
     storeId: string,
+    options?: {
+      vendorPermission?: 'vendor.team.invite' | 'vendor.team.remove';
+      adminPermission?: 'admin.stores.read' | 'admin.stores.update';
+    },
   ): Promise<void> {
     if (this.isFullPlatformAdmin(role)) {
       await this.assertStoreExists(storeId);
       return;
     }
     if (this.iamService.isAdminPortalRole(role)) {
+      if (options?.adminPermission) {
+        const adminPerms = await this.iamService.resolveAdminPermissions(userId, role);
+        this.iamService.assertAdminPermission(adminPerms, options.adminPermission, false);
+      }
       await this.assertStoreExists(storeId);
       return;
     }
@@ -671,7 +679,10 @@ export class StoresService {
         this.normalizeStoreId(storeId),
         role,
       );
-      this.iamService.assertStorePermission(perms, 'vendor.team.invite', false);
+      if (options?.vendorPermission) {
+        this.iamService.assertStorePermission(perms, options.vendorPermission, false);
+        return;
+      }
       if (!perms.has('vendor.team.invite') && !perms.has('vendor.team.remove')) {
         throw new ForbiddenException({
           code: 'STORE_OWNER_REQUIRED',

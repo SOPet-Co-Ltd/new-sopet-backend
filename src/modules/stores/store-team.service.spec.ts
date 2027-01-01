@@ -34,11 +34,20 @@ jest.mock('../email/email-delivery.service', () => ({
   EmailDeliveryService: class EmailDeliveryService {},
 }));
 
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { StoreTeamService } from './store-team.service';
+import { StoreMemberRole } from '../../database/entities/store-member.entity';
 import { StoreMemberInvitationStatus } from '../../database/entities/store-member-invitation.entity';
 
 describe('StoreTeamService', () => {
   let service: StoreTeamService;
+  let memberRepository: {
+    findOne: jest.Mock;
+    remove: jest.Mock;
+  };
+  let storeRepository: {
+    findOne: jest.Mock;
+  };
   let invitationRepository: {
     find: jest.Mock;
     createQueryBuilder: jest.Mock;
@@ -52,6 +61,13 @@ describe('StoreTeamService', () => {
   };
 
   beforeEach(() => {
+    memberRepository = {
+      findOne: jest.fn(),
+      remove: jest.fn(),
+    };
+    storeRepository = {
+      findOne: jest.fn(),
+    };
     queryBuilder = {
       leftJoinAndSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -65,9 +81,10 @@ describe('StoreTeamService', () => {
     };
 
     service = new StoreTeamService(
-      {} as never,
+      memberRepository as never,
       invitationRepository as never,
       {} as never,
+      storeRepository as never,
       {} as never,
       {} as never,
     );
@@ -109,6 +126,73 @@ describe('StoreTeamService', () => {
       const result = await service.listPendingInvitationsForEmail('nobody@example.com');
 
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('removeMember', () => {
+    it('throws NotFoundException when member does not exist', async () => {
+      memberRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.removeMember('store-1', 'member-missing')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('blocks removing a member with the owner role', async () => {
+      memberRepository.findOne.mockResolvedValue({
+        id: 'member-1',
+        storeId: 'store-1',
+        userId: 'user-owner',
+        role: StoreMemberRole.OWNER,
+      });
+
+      await expect(service.removeMember('store-1', 'member-1')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(memberRepository.remove).not.toHaveBeenCalled();
+    });
+
+    it('blocks removing a member who matches store.ownerId', async () => {
+      memberRepository.findOne.mockResolvedValue({
+        id: 'member-1',
+        storeId: 'store-1',
+        userId: 'user-owner',
+        role: StoreMemberRole.MANAGER,
+      });
+      storeRepository.findOne.mockResolvedValue({
+        id: 'store-1',
+        ownerId: 'user-owner',
+      });
+
+      await expect(service.removeMember('store-1', 'member-1')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(memberRepository.remove).not.toHaveBeenCalled();
+    });
+
+    it('removes a non-owner member and returns summary', async () => {
+      const member = {
+        id: 'member-2',
+        storeId: 'store-1',
+        userId: 'user-staff',
+        role: StoreMemberRole.STAFF,
+        user: { email: 'staff@example.com' },
+      };
+      memberRepository.findOne.mockResolvedValue(member);
+      storeRepository.findOne.mockResolvedValue({
+        id: 'store-1',
+        ownerId: 'user-owner',
+      });
+      memberRepository.remove.mockResolvedValue(member);
+
+      const summary = await service.removeMember('store-1', 'member-2');
+
+      expect(memberRepository.remove).toHaveBeenCalledWith(member);
+      expect(summary).toEqual({
+        userId: 'user-staff',
+        email: 'staff@example.com',
+        role: StoreMemberRole.STAFF,
+      });
     });
   });
 });
