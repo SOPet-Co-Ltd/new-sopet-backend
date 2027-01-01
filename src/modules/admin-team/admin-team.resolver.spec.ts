@@ -44,6 +44,7 @@ describe('AdminTeamResolver audit logging (QA-hunt regression: privilege actions
     invite: jest.Mock;
     revokeInvitation: jest.Mock;
     setAdminActive: jest.Mock;
+    removeAdminMember: jest.Mock;
     acceptInvitation: jest.Mock;
   };
   let authService: { login: jest.Mock };
@@ -54,6 +55,7 @@ describe('AdminTeamResolver audit logging (QA-hunt regression: privilege actions
       invite: jest.fn(),
       revokeInvitation: jest.fn(),
       setAdminActive: jest.fn(),
+      removeAdminMember: jest.fn(),
       acceptInvitation: jest.fn(),
     };
 
@@ -174,6 +176,29 @@ describe('AdminTeamResolver audit logging (QA-hunt regression: privilege actions
         action: AuditAction.ADMIN_INVITATION_ACCEPTED,
         resourceType: AuditResourceType.USER,
         resourceId: 'user-3',
+      }),
+    );
+  });
+
+  it('records an audit log when an admin removes another admin member', async () => {
+    adminTeamService.removeAdminMember.mockResolvedValue({
+      mode: 'deleted',
+      email: 'removed@sopet.org',
+    });
+
+    const result = await resolver.removeAdminMember('admin-1', 'admin1@sopet.org', 'user-4');
+
+    expect(result).toBe(true);
+    expect(adminTeamService.removeAdminMember).toHaveBeenCalledWith('admin-1', 'user-4');
+    expect(auditLogsService.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorType: AuditActorType.ADMIN,
+        actorId: 'admin-1',
+        actorLabel: 'admin1@sopet.org',
+        action: AuditAction.ADMIN_MEMBER_REMOVED,
+        resourceType: AuditResourceType.USER,
+        resourceId: 'user-4',
+        metadata: { email: 'removed@sopet.org', mode: 'deleted' },
       }),
     );
   });

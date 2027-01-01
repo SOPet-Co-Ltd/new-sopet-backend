@@ -5,13 +5,27 @@ import {
 } from './product-listing-kind.util';
 
 describe('product-listing-kind.util', () => {
-  it('skips listingKind filter by default so special products stay in public listings and sitemap', () => {
+  it('applies normal-only filter by default when browsing without search', () => {
     const queryBuilder = { andWhere: jest.fn() };
     applyPublicListingKindFilter(queryBuilder as never, 'product', {});
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith('product.listingKind = :normalListingKind', {
+      normalListingKind: ProductListingKind.NORMAL,
+    });
+  });
+
+  it('skips filter when search is provided so special products stay searchable', () => {
+    const queryBuilder = { andWhere: jest.fn() };
+    applyPublicListingKindFilter(queryBuilder as never, 'product', { search: 'dog food' });
     expect(queryBuilder.andWhere).not.toHaveBeenCalled();
   });
 
-  it('applies normal-only filter when listingKind is explicitly requested', () => {
+  it('skips filter when includeSpecial is true (e.g. sitemap/SEO)', () => {
+    const queryBuilder = { andWhere: jest.fn() };
+    applyPublicListingKindFilter(queryBuilder as never, 'product', { includeSpecial: true });
+    expect(queryBuilder.andWhere).not.toHaveBeenCalled();
+  });
+
+  it('applies explicit listingKind filter when requested', () => {
     const queryBuilder = { andWhere: jest.fn() };
     applyPublicListingKindFilter(queryBuilder as never, 'product', {
       listingKind: ProductListingKind.NORMAL,

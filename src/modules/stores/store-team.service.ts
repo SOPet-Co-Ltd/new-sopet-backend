@@ -415,9 +415,13 @@ export class StoreTeamService {
     });
   }
 
-  async removeMember(storeId: string, memberId: string): Promise<void> {
+  async removeMember(
+    storeId: string,
+    memberId: string,
+  ): Promise<{ userId: string; email: string | null; role: StoreMemberRole }> {
     const member = await this.memberRepository.findOne({
       where: { id: memberId, storeId },
+      relations: ['user'],
     });
 
     if (!member) {
@@ -434,7 +438,22 @@ export class StoreTeamService {
       });
     }
 
+    const store = await this.storeRepository.findOne({ where: { id: storeId } });
+    if (store?.ownerId === member.userId) {
+      throw new BadRequestException({
+        code: 'CANNOT_REMOVE_OWNER',
+        message: 'Cannot remove the store owner',
+      });
+    }
+
+    const summary = {
+      userId: member.userId,
+      email: member.user?.email ?? null,
+      role: member.role,
+    };
+
     await this.memberRepository.remove(member);
+    return summary;
   }
 
   async revokeInvitation(storeId: string, invitationId: string): Promise<StoreMemberInvitation> {

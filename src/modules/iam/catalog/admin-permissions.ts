@@ -167,6 +167,7 @@ export const ADMIN_PERMISSION_CATALOG: PermissionCatalog = {
         { id: 'admin.team.read', labelTh: 'ดูทีม' },
         { id: 'admin.team.invite', labelTh: 'เชิญสมาชิก' },
         { id: 'admin.team.deactivate', labelTh: 'เปิด/ปิดใช้งานสมาชิก' },
+        { id: 'admin.team.remove', labelTh: 'ลบสมาชิกทีมผู้ดูแล' },
       ],
     },
     {

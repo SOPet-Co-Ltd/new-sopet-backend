@@ -4,13 +4,27 @@ import { Product, ProductListingKind } from '../../database/entities/product.ent
 export function applyPublicListingKindFilter(
   queryBuilder: SelectQueryBuilder<Product>,
   alias: string,
-  options: { listingKind?: ProductListingKind; allStatuses?: boolean },
+  options: {
+    search?: string;
+    listingKind?: ProductListingKind;
+    allStatuses?: boolean;
+    includeSpecial?: boolean;
+  },
 ): void {
-  if (options.allStatuses || !options.listingKind) {
+  if (options.allStatuses) {
     return;
   }
-  queryBuilder.andWhere(`${alias}.listingKind = :listingKind`, {
-    listingKind: options.listingKind,
+  if (options.listingKind) {
+    queryBuilder.andWhere(`${alias}.listingKind = :listingKind`, {
+      listingKind: options.listingKind,
+    });
+    return;
+  }
+  if (options.includeSpecial || options.search?.trim()) {
+    return;
+  }
+  queryBuilder.andWhere(`${alias}.listingKind = :normalListingKind`, {
+    normalListingKind: ProductListingKind.NORMAL,
   });
 }
 
