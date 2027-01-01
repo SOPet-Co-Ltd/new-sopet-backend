@@ -15,6 +15,7 @@ import { StorageService } from '../storage/storage.service';
 import type { CreateBlogPostInput, UpdateBlogPostInput } from './blog.inputs';
 import {
   BLOG_DEFAULT_AUTHOR_NAME,
+  BlogCustomJsonLdValidationError,
   assertBlogFaqsValid,
   assertManualTagsValid,
   generateAutoTags,
@@ -22,6 +23,7 @@ import {
   normalizeBlogRelatedLinks,
   normalizeManualTags,
   normalizeOptionalSeoText,
+  parseAndValidateCustomJsonLd,
   type BlogRelatedLinkRecord,
 } from './blog-seo.util';
 import { BlogRelatedLinkKind, type BlogResolvedRelatedLinkType } from './blog.types';
@@ -127,6 +129,7 @@ export class BlogService {
     const tags = normalizeManualTags(input.tags);
     const autoTags = generateAutoTags(tags, title, excerpt, bodyMarkdown);
     const faqs = this.prepareFaqs(input.faqs);
+    const customJsonLd = this.prepareCustomJsonLd(input.customJsonLd);
 
     const post = this.blogPostRepository.create({
       title,
@@ -143,6 +146,7 @@ export class BlogService {
       seoTitle: normalizeOptionalSeoText(input.seoTitle, 70),
       seoDescription: normalizeOptionalSeoText(input.seoDescription, 160),
       faqs,
+      customJsonLd,
     });
 
     return this.blogPostRepository.save(post);
@@ -195,6 +199,9 @@ export class BlogService {
     }
     if (input.relatedLinkRefs !== undefined) {
       post.relatedLinks = normalizeBlogRelatedLinks(input.relatedLinkRefs);
+    }
+    if (input.customJsonLd !== undefined) {
+      post.customJsonLd = this.prepareCustomJsonLd(input.customJsonLd);
     }
 
     post.authorName = BLOG_DEFAULT_AUTHOR_NAME;
@@ -307,6 +314,24 @@ export class BlogService {
       throw new BadRequestException({ code, message });
     }
     return normalizeBlogFaqs(faqs);
+  }
+
+  private prepareCustomJsonLd(raw: string | null | undefined): string | null {
+    try {
+      return parseAndValidateCustomJsonLd(raw);
+    } catch (error) {
+      if (error instanceof BlogCustomJsonLdValidationError) {
+        throw new BadRequestException({
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+      }
+      throw new BadRequestException({
+        code: 'BLOG_CUSTOM_JSON_LD_PARSE_ERROR',
+        message: 'รูปแบบ JSON-LD ไม่ถูกต้อง',
+      });
+    }
   }
 
   private faqErrorMessage(code: string): string {
