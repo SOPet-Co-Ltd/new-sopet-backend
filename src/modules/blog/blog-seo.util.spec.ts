@@ -282,5 +282,187 @@ describe('blog-seo.util', () => {
         { reason: 'unsafe_url_scheme', path: 'embedUrl' },
       );
     });
+
+    it('rejects template placeholder values before saving', () => {
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'VideoObject',
+          name: 'Vet clip',
+          embedUrl: 'https://www.youtube.com/embed/VIDEO_ID',
+        }),
+        'BLOG_CUSTOM_JSON_LD_PLACEHOLDER_VALUE',
+        { placeholder: 'VIDEO_ID', path: 'embedUrl' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'ItemList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, url: 'https://sopet.org/path-to-item-1' },
+          ],
+        }),
+        'BLOG_CUSTOM_JSON_LD_PLACEHOLDER_VALUE',
+        { placeholder: 'path-to-item-1', path: 'itemListElement[0].url' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'VideoObject',
+          thumbnailUrl: ['https://sopet.org/images/thumbnail.jpg'],
+        }),
+        'BLOG_CUSTOM_JSON_LD_PLACEHOLDER_VALUE',
+        { placeholder: 'sopet.org/images/thumbnail.jpg', path: 'thumbnailUrl[0]' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'MedicalWebPage',
+          about: { '@type': 'MedicalCondition', name: 'ระบุโรคหรืออาการ' },
+        }),
+        'BLOG_CUSTOM_JSON_LD_PLACEHOLDER_VALUE',
+        { placeholder: 'ระบุโรคหรืออาการ', path: 'about.name' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'MedicalWebPage',
+          reviewedBy: { '@type': 'Person', name: 'ระบุชื่อสัตวแพทย์ผู้ตรวจ' },
+        }),
+        'BLOG_CUSTOM_JSON_LD_PLACEHOLDER_VALUE',
+        { placeholder: 'ระบุชื่อสัตวแพทย์ผู้ตรวจ', path: 'reviewedBy.name' },
+      );
+      expectJsonLdError(
+        JSON.stringify({ '@type': 'VideoObject', name: 'หัวข้อบทความ' }),
+        'BLOG_CUSTOM_JSON_LD_PLACEHOLDER_VALUE',
+        { placeholder: 'หัวข้อบทความ', path: 'name' },
+      );
+      expectJsonLdError(
+        JSON.stringify({ '@type': 'VideoObject', description: 'คำอธิบายสั้น' }),
+        'BLOG_CUSTOM_JSON_LD_PLACEHOLDER_VALUE',
+        { placeholder: 'คำอธิบายสั้น', path: 'description' },
+      );
+    });
+
+    it('rejects nested disallowed system types including hasPart and @graph', () => {
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'MedicalWebPage',
+          hasPart: { '@type': 'FAQPage', mainEntity: [] },
+        }),
+        'BLOG_CUSTOM_JSON_LD_DISALLOWED_SYSTEM_TYPE',
+        { type: 'FAQPage', path: 'hasPart.@type' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'MedicalWebPage',
+          '@graph': [{ '@type': 'FAQPage', mainEntity: [] }],
+        }),
+        'BLOG_CUSTOM_JSON_LD_DISALLOWED_SYSTEM_TYPE',
+        { type: 'FAQPage', path: '@graph[0].@type' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'ItemList',
+          hasPart: [{ '@type': 'BlogPosting' }, { '@type': 'BreadcrumbList' }],
+        }),
+        'BLOG_CUSTOM_JSON_LD_DISALLOWED_SYSTEM_TYPE',
+        { type: 'BlogPosting', path: 'hasPart[0].@type' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'MedicalWebPage',
+          hasPart: { '@type': 'https://schema.org/FAQPage' },
+        }),
+        'BLOG_CUSTOM_JSON_LD_DISALLOWED_SYSTEM_TYPE',
+        { type: 'https://schema.org/FAQPage', path: 'hasPart.@type' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'MedicalWebPage',
+          hasPart: { '@type': ['Thing', 'schema:FAQPage'] },
+        }),
+        'BLOG_CUSTOM_JSON_LD_DISALLOWED_SYSTEM_TYPE',
+        { type: 'schema:FAQPage', path: 'hasPart.@type' },
+      );
+    });
+
+    it('rejects schema.org-prefixed forbidden keys and nested @type values', () => {
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'VideoObject',
+          'https://schema.org/aggregateRating': { ratingValue: 5 },
+        }),
+        'BLOG_CUSTOM_JSON_LD_FORBIDDEN_FIELD',
+        { field: 'https://schema.org/aggregateRating', path: 'https://schema.org/aggregateRating' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'VideoObject',
+          'http://schema.org/review': { author: 'A' },
+        }),
+        'BLOG_CUSTOM_JSON_LD_FORBIDDEN_FIELD',
+        { field: 'http://schema.org/review', path: 'http://schema.org/review' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'VideoObject',
+          'https://www.schema.org/aggregateRating': { ratingValue: 5 },
+        }),
+        'BLOG_CUSTOM_JSON_LD_FORBIDDEN_FIELD',
+        {
+          field: 'https://www.schema.org/aggregateRating',
+          path: 'https://www.schema.org/aggregateRating',
+        },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'VideoObject',
+          'schema:review': { author: 'A' },
+        }),
+        'BLOG_CUSTOM_JSON_LD_FORBIDDEN_FIELD',
+        { field: 'schema:review', path: 'schema:review' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'MedicalWebPage',
+          about: { '@type': 'https://schema.org/Review', reviewBody: 'ok' },
+        }),
+        'BLOG_CUSTOM_JSON_LD_FORBIDDEN_FIELD',
+        { field: 'https://schema.org/Review', path: 'about.@type' },
+      );
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'ItemList',
+          itemListElement: [{ '@type': 'schema:AggregateRating', ratingValue: 5 }],
+        }),
+        'BLOG_CUSTOM_JSON_LD_FORBIDDEN_FIELD',
+        { field: 'schema:AggregateRating', path: 'itemListElement[0].@type' },
+      );
+    });
+
+    it('rejects nested invalid @context prefix mappings', () => {
+      expectJsonLdError(
+        JSON.stringify({
+          '@type': 'MedicalWebPage',
+          hasPart: {
+            '@context': { x: 'https://schema.org/' },
+            '@type': 'Thing',
+          },
+        }),
+        'BLOG_CUSTOM_JSON_LD_INVALID_CONTEXT',
+        { path: 'hasPart.@context' },
+      );
+    });
+
+    it('accepts schema.org-prefixed allowed top-level @type while rejecting other origins', () => {
+      const result = parseAndValidateCustomJsonLd(
+        JSON.stringify({ '@type': 'https://schema.org/VideoObject', name: 'Valid Clip' }),
+      );
+      expect(result).not.toBeNull();
+      const parsed = JSON.parse(result!) as Record<string, unknown>;
+      expect(parsed['@type']).toBe('https://schema.org/VideoObject');
+
+      expectJsonLdError(
+        JSON.stringify({ '@type': 'https://evil.example/VideoObject', name: 'Spoofed' }),
+        'BLOG_CUSTOM_JSON_LD_UNSUPPORTED_TYPE',
+        { type: 'https://evil.example/VideoObject', path: 'root' },
+      );
+    });
   });
 });
