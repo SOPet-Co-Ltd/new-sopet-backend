@@ -43,16 +43,26 @@ export class AdminTeamService {
     return this.adminInvitationService.findPending();
   }
 
+  async findPendingInvitationsForEmail(email: string): Promise<AdminInvitation[]> {
+    return this.adminInvitationService.findPendingForEmail(email);
+  }
+
   async revokeInvitation(invitationId: string): Promise<AdminInvitation> {
     return this.adminInvitationService.revoke(invitationId);
   }
 
-  async previewInvitationByToken(token: string): Promise<AdminInvitation> {
+  async previewInvitationByToken(
+    token: string,
+  ): Promise<{ invitation: AdminInvitation; userExists: boolean }> {
     return this.adminInvitationService.previewByToken(token);
   }
 
   async acceptInvitation(token: string, password: string, fullName: string): Promise<User> {
     return this.adminInvitationService.accept(token, password, fullName);
+  }
+
+  async acceptInvitationForExistingUser(token: string, userId: string): Promise<User> {
+    return this.adminInvitationService.acceptForExistingUser(token, userId);
   }
 
   async setAdminActive(actorId: string, userId: string, isActive: boolean): Promise<User> {

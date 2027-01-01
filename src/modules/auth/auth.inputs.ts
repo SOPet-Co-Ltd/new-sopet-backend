@@ -1,6 +1,7 @@
 import { Field, InputType } from '@nestjs/graphql';
 import {
   IsEmail,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -70,6 +71,18 @@ export class SwitchStoreInput {
   @Field()
   @IsUUID()
   storeId!: string;
+}
+
+@InputType()
+export class SwitchPortalInput {
+  @Field()
+  @IsIn(['admin', 'vendor'])
+  portal!: 'admin' | 'vendor';
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsUUID()
+  storeId?: string;
 }
 
 @InputType()

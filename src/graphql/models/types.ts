@@ -74,6 +74,9 @@ export class UserProfile {
 
   @Field(() => Boolean, { defaultValue: false })
   emailVerified!: boolean;
+
+  @Field(() => [String], { defaultValue: [] })
+  availablePortals!: string[];
 }
 
 @ObjectType()
@@ -1848,6 +1851,39 @@ export class AdminTeamMemberType {
 }
 
 @ObjectType()
+export class VendorInvitationPreviewType {
+  @Field()
+  email!: string;
+
+  @Field()
+  status!: string;
+
+  @Field()
+  expiresAt!: string;
+
+  @Field(() => Boolean)
+  userExists!: boolean;
+}
+
+@ObjectType()
+export class MyPendingAdminInvitationType {
+  @Field()
+  id!: string;
+
+  @Field()
+  email!: string;
+
+  @Field()
+  role!: string;
+
+  @Field()
+  token!: string;
+
+  @Field()
+  expiresAt!: string;
+}
+
+@ObjectType()
 export class AdminInvitationType {
   @Field()
   id!: string;
@@ -1863,6 +1899,9 @@ export class AdminInvitationType {
 
   @Field()
   expiresAt!: string;
+
+  @Field(() => Boolean, { nullable: true })
+  userExists?: boolean | null;
 }
 
 @ObjectType()
