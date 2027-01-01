@@ -288,6 +288,7 @@ describe('ProductsResolver', () => {
 
       expect(productsService.findAll).toHaveBeenCalledWith({
         status: ProductStatus.PUBLISHED,
+        listingKind: ProductListingKind.NORMAL,
         page: 1,
         limit: 9,
       });

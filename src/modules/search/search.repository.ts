@@ -39,6 +39,7 @@ export type SmartSearchFilters = Pick<
   | 'tagName'
   | 'status'
   | 'allStatuses'
+  | 'listingKind'
   | 'petTypeIds'
   | 'brandIds'
   | 'minPrice'
@@ -320,6 +321,7 @@ export class SearchRepository {
       tagName,
       status,
       allStatuses,
+      listingKind,
       petTypeIds,
       brandIds,
       minPrice,
@@ -398,7 +400,7 @@ export class SearchRepository {
       queryBuilder.andWhere(`${alias}.basePrice <= :maxPrice`, { maxPrice });
     }
 
-    applyPublicListingKindFilter(queryBuilder, alias, { search, allStatuses });
+    applyPublicListingKindFilter(queryBuilder, alias, { listingKind, allStatuses });
   }
 
   applySorting(
