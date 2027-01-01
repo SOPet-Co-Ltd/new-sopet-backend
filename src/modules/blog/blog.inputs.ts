@@ -123,6 +123,11 @@ export class CreateBlogPostInput {
   @ValidateNested({ each: true })
   @Type(() => BlogRelatedLinkInput)
   relatedLinkRefs?: BlogRelatedLinkInput[];
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  customJsonLd?: string | null;
 }
 
 @InputType()
@@ -195,6 +200,11 @@ export class UpdateBlogPostInput {
   @ValidateNested({ each: true })
   @Type(() => BlogRelatedLinkInput)
   relatedLinkRefs?: BlogRelatedLinkInput[];
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  customJsonLd?: string | null;
 }
 
 @InputType()

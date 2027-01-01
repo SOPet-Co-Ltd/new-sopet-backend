@@ -35,6 +35,7 @@ function postEntity(overrides: Partial<Record<string, unknown>> = {}) {
     seoTitle: null,
     seoDescription: null,
     faqs: [],
+    customJsonLd: null,
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
@@ -71,7 +72,10 @@ describe('BlogResolver', () => {
       resolveRelatedLinks: jest.fn().mockResolvedValue([]),
     };
     auditLogsService = { log: jest.fn().mockResolvedValue(undefined) };
-    resolver = new BlogResolver(blogService as unknown as BlogService, auditLogsService);
+    resolver = new BlogResolver(
+      blogService as unknown as BlogService,
+      auditLogsService as unknown as AuditLogsService,
+    );
   });
 
   it('createBlogPost writes audit log', async () => {

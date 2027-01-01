@@ -227,4 +227,85 @@ describe('BlogService', () => {
       });
     });
   });
+
+  describe('customJsonLd', () => {
+    it('persists normalized valid customJsonLd on create and update', async () => {
+      mockBlogRepository.findOne.mockResolvedValue(null);
+
+      const created = await service.create({
+        title: 'Title',
+        excerpt: 'Excerpt',
+        bodyMarkdown: 'Body',
+        customJsonLd: JSON.stringify({ '@type': 'VideoObject', name: 'Demo video' }),
+      });
+
+      expect(JSON.parse(created.customJsonLd!)).toEqual({
+        '@context': 'https://schema.org',
+        '@type': 'VideoObject',
+        name: 'Demo video',
+      });
+
+      mockBlogRepository.findOne.mockResolvedValue(created);
+      const updated = await service.update(created.id, {
+        customJsonLd: JSON.stringify({ '@type': 'MedicalWebPage', name: 'Vet guide' }),
+      });
+
+      expect(JSON.parse(updated.customJsonLd!)).toEqual({
+        '@context': 'https://schema.org',
+        '@type': 'MedicalWebPage',
+        name: 'Vet guide',
+      });
+    });
+
+    it('clears customJsonLd when updated with empty string or null', async () => {
+      mockBlogRepository.findOne.mockResolvedValue({
+        id: 'post-1',
+        title: 'Title',
+        slug: 'title',
+        excerpt: 'Excerpt',
+        bodyMarkdown: 'Body',
+        status: BlogPostStatus.DRAFT,
+        tags: [],
+        customJsonLd: '{"@type":"VideoObject"}',
+      });
+
+      const clearedEmpty = await service.update('post-1', { customJsonLd: '   ' });
+      expect(clearedEmpty.customJsonLd).toBeNull();
+
+      const clearedNull = await service.update('post-1', { customJsonLd: null });
+      expect(clearedNull.customJsonLd).toBeNull();
+    });
+
+    it('rejects invalid customJsonLd on create and update without saving', async () => {
+      mockBlogRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.create({
+          title: 'Title',
+          excerpt: 'Excerpt',
+          bodyMarkdown: 'Body',
+          customJsonLd: '{"@type":"BlogPosting"}',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      mockBlogRepository.findOne.mockResolvedValue({
+        id: 'post-1',
+        title: 'Title',
+        slug: 'title',
+        excerpt: 'Excerpt',
+        bodyMarkdown: 'Body',
+        status: BlogPostStatus.DRAFT,
+        tags: [],
+        customJsonLd: null,
+      });
+
+      await expect(
+        service.update('post-1', {
+          customJsonLd: '{"@type":"VideoObject","aggregateRating":{"ratingValue":5}}',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(mockBlogRepository.save).not.toHaveBeenCalled();
+    });
+  });
 });

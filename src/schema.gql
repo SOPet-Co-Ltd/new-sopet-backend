@@ -422,6 +422,7 @@ type BlogPostType {
   bodyMarkdown: String!
   coverImageUrl: String
   createdAt: DateTime!
+  customJsonLd: String
   excerpt: String!
   faqs: [BlogFaqType!]!
   id: String!
@@ -538,6 +539,7 @@ input CreateAddressInput {
 input CreateBlogPostInput {
   bodyMarkdown: String!
   coverImageUrl: String
+  customJsonLd: String
   excerpt: String!
   faqs: [BlogFaqInput!]
   relatedLinkRefs: [BlogRelatedLinkInput!]
@@ -2687,6 +2689,7 @@ input UpdateBankTransferDetailsInput {
 input UpdateBlogPostInput {
   bodyMarkdown: String
   coverImageUrl: String
+  customJsonLd: String
   excerpt: String
   faqs: [BlogFaqInput!]
   relatedLinkRefs: [BlogRelatedLinkInput!]
