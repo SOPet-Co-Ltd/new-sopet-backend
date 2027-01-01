@@ -1,6 +1,6 @@
 import { IsOptional, IsEnum, IsString, IsNumber, Min, IsArray } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ProductStatus } from '../../../database/entities/product.entity';
+import { ProductListingKind, ProductStatus } from '../../../database/entities/product.entity';
 
 export class ProductQueryDto {
   @ApiPropertyOptional({
@@ -46,6 +46,14 @@ export class ProductQueryDto {
 
   @IsOptional()
   allStatuses?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Internal filter by listing kind (e.g. recommendation backfill uses normal only)',
+    enum: ProductListingKind,
+  })
+  @IsOptional()
+  @IsEnum(ProductListingKind)
+  listingKind?: ProductListingKind;
 
   @ApiPropertyOptional({
     description: 'Filter by approved pet type IDs',

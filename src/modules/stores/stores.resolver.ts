@@ -29,6 +29,7 @@ import {
   StoreRequestType,
   StoreReactivationRequestType,
   VendorInvitationType,
+  VendorInvitationPreviewType,
   AdminStoreType,
   AdminStoreConnection,
   AdminVendorType,
@@ -451,6 +452,39 @@ export class StoresResolver {
       status: invitation.status,
       token: invitation.token,
       expiresAt: invitation.expiresAt.toISOString(),
+    };
+  }
+
+  @Query(() => VendorInvitationPreviewType)
+  @Public()
+  async getVendorInvitationByToken(
+    @Args('token') token: string,
+  ): Promise<VendorInvitationPreviewType> {
+    const preview = await this.vendorInvitationService.previewByToken(token);
+    return {
+      email: preview.email,
+      status: preview.status,
+      expiresAt: preview.expiresAt.toISOString(),
+      userExists: preview.userExists,
+    };
+  }
+
+  @Mutation(() => VendorAuthPayload)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'admin_staff', 'vendor')
+  @AllowSuspendedStore()
+  async acceptVendorInvitationAsExistingUser(
+    @Args('token') token: string,
+    @CurrentUser('id') userId: string,
+  ): Promise<VendorAuthPayload> {
+    await this.vendorInvitationService.acceptForExistingUser(token, userId);
+    const result = await this.authService.switchPortal(userId, 'vendor');
+    return {
+      tokens: {
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+      },
+      user: mapUserProfile(result.user as User, result.storeId, result.activeRole),
     };
   }
 
@@ -900,9 +934,29 @@ export class StoresResolver {
     return invitations.map(mapStoreMemberInvitation);
   }
 
+  @Query(() => [VendorInvitationType])
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('vendor', 'admin', 'admin_staff')
+  @AllowSuspendedStore()
+  async myPendingVendorInvitations(
+    @CurrentUser('email') email: string,
+  ): Promise<VendorInvitationType[]> {
+    if (!email) {
+      return [];
+    }
+    const invitations = await this.vendorInvitationService.findPendingForEmail(email);
+    return invitations.map((invitation) => ({
+      id: invitation.id,
+      email: invitation.email,
+      status: invitation.status,
+      token: invitation.token,
+      expiresAt: invitation.expiresAt.toISOString(),
+    }));
+  }
+
   @Query(() => [MyPendingStoreInvitationType])
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor')
+  @Roles('vendor', 'admin', 'admin_staff')
   @AllowSuspendedStore()
   async myPendingStoreInvitations(
     @CurrentUser('email') email: string,
@@ -1015,7 +1069,7 @@ export class StoresResolver {
 
   @Mutation(() => StoreMemberType)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin')
+  @Roles('vendor', 'admin', 'admin_staff')
   @AllowSuspendedStore()
   async acceptStoreInvitation(
     @Args('token') token: string,
@@ -1093,7 +1147,7 @@ export class StoresResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('vendor', 'admin')
+  @Roles('vendor', 'admin', 'admin_staff')
   @AllowSuspendedStore()
   async declineStoreInvitation(
     @Args('token') token: string,

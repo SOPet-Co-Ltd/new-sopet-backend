@@ -359,6 +359,7 @@ export class ProductsResolver {
       const seenIds = new Set(products.map((product) => product.id));
       const { items: latestProducts } = await this.productsService.findAll({
         status: ProductStatus.PUBLISHED,
+        listingKind: ProductListingKind.NORMAL,
         page: 1,
         limit: poolLimit,
       });

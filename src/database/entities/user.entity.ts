@@ -71,6 +71,9 @@ export class User {
   @Column({ name: 'admin_role_id', type: 'uuid', nullable: true })
   adminRoleId!: string | null;
 
+  @Column({ name: 'has_vendor_access', type: 'boolean', default: false })
+  hasVendorAccess!: boolean;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt!: Date;
 

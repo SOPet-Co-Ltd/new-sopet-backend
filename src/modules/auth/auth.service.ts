@@ -35,6 +35,11 @@ import { AuditAction, AuditResourceType } from '../audit-logs/audit-log.constant
 import { getAuditRequestContext } from '../audit-logs/audit-request-context';
 import { AuditActorType } from '../../database/entities/audit-log.entity';
 import {
+  canAccessVendorPortal,
+  isAdminPortalRole,
+  type PortalType,
+} from '../../common/utils/platform-roles.util';
+import {
   finalizeCustomerDeletion,
   isAdminSuspended,
   isDeletionRetentionExpired,
@@ -305,6 +310,18 @@ export class AuthService {
     };
   }
 
+  private toAuthUser(user: User): Partial<User> {
+    return {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      profilePhotoUrl: user.profilePhotoUrl,
+      emailVerified: user.emailVerified,
+      hasVendorAccess: user.hasVendorAccess,
+    };
+  }
+
   async login(
     loginDto: LoginDto,
     req?: unknown,
@@ -389,14 +406,7 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        role: user.role,
-        profilePhotoUrl: user.profilePhotoUrl,
-        emailVerified: user.emailVerified,
-      },
+      user: this.toAuthUser(user),
     };
   }
 
@@ -441,7 +451,7 @@ export class AuthService {
       ) {
         const user = await this.userRepository.findOne({
           where: { id: payload.sub },
-          select: ['id', 'isActive', 'tokenVersion'],
+          select: ['id', 'isActive', 'tokenVersion', 'role', 'hasVendorAccess'],
         });
         if (!user || !user.isActive) {
           throw new UnauthorizedException({
@@ -450,6 +460,26 @@ export class AuthService {
           });
         }
         if ((user.tokenVersion ?? 0) !== tokenVersion) {
+          throw new UnauthorizedException({
+            code: 'INVALID_REFRESH_TOKEN',
+            message: 'Invalid or expired refresh token',
+          });
+        }
+        if (payload.role === UserRole.VENDOR) {
+          if (!canAccessVendorPortal(user)) {
+            throw new UnauthorizedException({
+              code: 'INVALID_REFRESH_TOKEN',
+              message: 'Invalid or expired refresh token',
+            });
+          }
+        } else if (isAdminPortalRole(payload.role)) {
+          if (user.role !== payload.role) {
+            throw new UnauthorizedException({
+              code: 'INVALID_REFRESH_TOKEN',
+              message: 'Invalid or expired refresh token',
+            });
+          }
+        } else {
           throw new UnauthorizedException({
             code: 'INVALID_REFRESH_TOKEN',
             message: 'Invalid or expired refresh token',
@@ -579,7 +609,7 @@ export class AuthService {
       });
     }
 
-    if (user.role !== UserRole.VENDOR) {
+    if (!canAccessVendorPortal(user)) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',
         message: 'API key MCP requires a vendor account',
@@ -597,7 +627,7 @@ export class AuthService {
     const payload: Omit<JwtPayload, 'type'> = {
       sub: user.id,
       email: user.email,
-      role: user.role,
+      role: UserRole.VENDOR,
       storeId,
       ver: user.tokenVersion ?? 0,
     };
@@ -606,10 +636,17 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 
-  async switchStore(
+  async switchPortal(
     userId: string,
-    storeId: string,
-  ): Promise<{ accessToken: string; refreshToken: string; user: Partial<User> }> {
+    portal: PortalType,
+    storeId?: string,
+  ): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    user: Partial<User>;
+    activeRole: UserRole;
+    storeId?: string;
+  }> {
     const user = await this.userRepository.findOne({
       where: { id: userId, isActive: true },
     });
@@ -621,7 +658,91 @@ export class AuthService {
       });
     }
 
-    if (user.role !== UserRole.VENDOR) {
+    if (portal === 'admin') {
+      if (!isAdminPortalRole(user.role)) {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'You do not have admin portal access',
+        });
+      }
+
+      const payload: Omit<JwtPayload, 'type'> = {
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        ver: user.tokenVersion ?? 0,
+      };
+      const { accessToken, refreshToken } = await this.generateTokens(payload);
+
+      return {
+        accessToken,
+        refreshToken,
+        user: this.toAuthUser(user),
+        activeRole: user.role,
+        storeId: undefined,
+      };
+    }
+
+    if (!canAccessVendorPortal(user)) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You do not have vendor portal access',
+      });
+    }
+
+    let resolvedStoreId = storeId;
+    if (resolvedStoreId) {
+      const hasAccess = await this.userHasStoreAccess(userId, resolvedStoreId);
+      if (!hasAccess) {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'You do not have access to this store',
+        });
+      }
+    } else {
+      resolvedStoreId = await this.resolveDefaultStoreId(userId);
+    }
+
+    const payload: Omit<JwtPayload, 'type'> = {
+      sub: user.id,
+      email: user.email,
+      role: UserRole.VENDOR,
+      ...(resolvedStoreId ? { storeId: resolvedStoreId } : {}),
+      ver: user.tokenVersion ?? 0,
+    };
+
+    const { accessToken, refreshToken } = await this.generateTokens(payload);
+
+    return {
+      accessToken,
+      refreshToken,
+      user: this.toAuthUser(user),
+      activeRole: UserRole.VENDOR,
+      storeId: resolvedStoreId,
+    };
+  }
+
+  async switchStore(
+    userId: string,
+    storeId: string,
+  ): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    user: Partial<User>;
+    activeRole: UserRole;
+  }> {
+    const user = await this.userRepository.findOne({
+      where: { id: userId, isActive: true },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found',
+      });
+    }
+
+    if (!canAccessVendorPortal(user)) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',
         message: 'Only vendor accounts can switch stores',
@@ -642,7 +763,7 @@ export class AuthService {
     const payload: Omit<JwtPayload, 'type'> = {
       sub: user.id,
       email: user.email,
-      role: user.role,
+      role: UserRole.VENDOR,
       storeId,
       ver: user.tokenVersion ?? 0,
     };
@@ -652,13 +773,8 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        role: user.role,
-        profilePhotoUrl: user.profilePhotoUrl,
-      },
+      user: this.toAuthUser(user),
+      activeRole: UserRole.VENDOR,
     };
   }
 

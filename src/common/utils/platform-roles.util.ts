@@ -28,6 +28,26 @@ export function isPlatformMarketingStaff(role: string | undefined): boolean {
   );
 }
 
+export type PortalType = 'admin' | 'vendor';
+
+export function canAccessVendorPortal(user: { role?: string; hasVendorAccess?: boolean }): boolean {
+  return user.role === UserRole.VENDOR || user.role === 'vendor' || Boolean(user.hasVendorAccess);
+}
+
+export function getAvailablePortals(user: {
+  role?: string;
+  hasVendorAccess?: boolean;
+}): PortalType[] {
+  const portals: PortalType[] = [];
+  if (isAdminPortalRole(user.role)) {
+    portals.push('admin');
+  }
+  if (canAccessVendorPortal(user)) {
+    portals.push('vendor');
+  }
+  return portals;
+}
+
 export function isUserTableRole(role: string | undefined): boolean {
   return (
     role === UserRole.ADMIN ||

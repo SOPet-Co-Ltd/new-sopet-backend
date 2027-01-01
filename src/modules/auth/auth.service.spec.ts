@@ -657,7 +657,12 @@ describe('AuthService', () => {
       type: 'refresh',
       storeId: 'store-1',
     });
-    userRepo.findOne.mockResolvedValue({ id: 'vendor-1', isActive: true });
+    userRepo.findOne.mockResolvedValue({
+      id: 'vendor-1',
+      isActive: true,
+      role: 'vendor',
+      hasVendorAccess: true,
+    });
 
     const result = await service.refreshToken('valid-refresh');
 
@@ -739,5 +744,136 @@ describe('AuthService', () => {
     const result = await service.switchStore('user-1', 'store-1');
 
     expect(result.accessToken).toBe('token-access');
+  });
+
+  describe('switchPortal', () => {
+    it('switches dual-role admin user to vendor portal with vendor JWT role and storeId', async () => {
+      userRepo.findOne.mockResolvedValue({
+        id: 'dual-1',
+        role: 'admin',
+        hasVendorAccess: true,
+        email: 'dual@test.com',
+        fullName: 'Dual User',
+        tokenVersion: 2,
+      });
+      storeRepo.find.mockResolvedValue([{ id: 'store-1', status: StoreStatus.APPROVED }]);
+      storeMemberRepo.find.mockResolvedValue([]);
+
+      const result = await service.switchPortal('dual-1', 'vendor');
+
+      expect(result.activeRole).toBe('vendor');
+      expect(result.storeId).toBe('store-1');
+      expect(jwtService.signAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sub: 'dual-1',
+          role: 'vendor',
+          storeId: 'store-1',
+          ver: 2,
+          type: 'access',
+        }),
+        expect.any(Object),
+      );
+    });
+
+    it('switches dual-role admin user back to admin portal without storeId', async () => {
+      userRepo.findOne.mockResolvedValue({
+        id: 'dual-1',
+        role: 'admin',
+        hasVendorAccess: true,
+        email: 'dual@test.com',
+        fullName: 'Dual User',
+        tokenVersion: 2,
+      });
+
+      const result = await service.switchPortal('dual-1', 'admin');
+
+      expect(result.activeRole).toBe('admin');
+      expect(result.storeId).toBeUndefined();
+      expect(jwtService.signAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sub: 'dual-1',
+          role: 'admin',
+          ver: 2,
+          type: 'access',
+        }),
+        expect.any(Object),
+      );
+    });
+
+    it('rejects switching to vendor portal for admin without hasVendorAccess', async () => {
+      userRepo.findOne.mockResolvedValue({
+        id: 'admin-1',
+        role: 'admin',
+        hasVendorAccess: false,
+        email: 'admin@test.com',
+        fullName: 'Admin',
+      });
+
+      await expect(service.switchPortal('admin-1', 'vendor')).rejects.toMatchObject({
+        response: { code: 'FORBIDDEN' },
+      });
+    });
+
+    it('rejects switching to admin portal for vendor-only user', async () => {
+      userRepo.findOne.mockResolvedValue({
+        id: 'vendor-1',
+        role: 'vendor',
+        hasVendorAccess: true,
+        email: 'vendor@test.com',
+        fullName: 'Vendor',
+      });
+
+      await expect(service.switchPortal('vendor-1', 'admin')).rejects.toMatchObject({
+        response: { code: 'FORBIDDEN' },
+      });
+    });
+
+    it('allows dual-role admin with hasVendorAccess to switchStore with vendor JWT role', async () => {
+      userRepo.findOne.mockResolvedValue({
+        id: 'dual-1',
+        role: 'admin',
+        hasVendorAccess: true,
+        email: 'dual@test.com',
+        fullName: 'Dual User',
+        tokenVersion: 1,
+      });
+      storeRepo.findOne.mockResolvedValue({
+        id: 'store-2',
+        status: StoreStatus.APPROVED,
+      });
+
+      const result = await service.switchStore('dual-1', 'store-2');
+
+      expect(result.activeRole).toBe('vendor');
+      expect(jwtService.signAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sub: 'dual-1',
+          role: 'vendor',
+          storeId: 'store-2',
+          type: 'access',
+        }),
+        expect.any(Object),
+      );
+    });
+
+    it('rejects refreshToken when dual-role user lost vendor access', async () => {
+      jwtService.verify.mockReturnValue({
+        sub: 'user-1',
+        role: 'vendor',
+        type: 'refresh',
+        ver: 0,
+      });
+      userRepo.findOne.mockResolvedValue({
+        id: 'user-1',
+        isActive: true,
+        tokenVersion: 0,
+        role: 'admin',
+        hasVendorAccess: false,
+      });
+
+      await expect(service.refreshToken('refresh-token')).rejects.toMatchObject({
+        response: { code: 'INVALID_REFRESH_TOKEN' },
+      });
+    });
   });
 });

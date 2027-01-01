@@ -1,6 +1,7 @@
 import { Product, ProductListingKind } from '../../database/entities/product.entity';
 import { Customer } from '../../database/entities/customer.entity';
 import { User } from '../../database/entities/user.entity';
+import { getAvailablePortals } from '../../common/utils/platform-roles.util';
 import { ProductImage } from '../../database/entities/product-image.entity';
 import { ProductVariant } from '../../database/entities/product-variant.entity';
 import {
@@ -74,17 +75,21 @@ export function mapCustomerProfile(
 }
 
 export function mapUserProfile(
-  user: Pick<User, 'id' | 'email' | 'fullName' | 'role' | 'profilePhotoUrl' | 'emailVerified'>,
+  user: Pick<User, 'id' | 'email' | 'fullName' | 'role' | 'profilePhotoUrl' | 'emailVerified'> & {
+    hasVendorAccess?: boolean;
+  },
   storeId?: string | null,
+  activeRole?: string,
 ): UserProfile {
   return {
     id: user.id,
     email: user.email,
     fullName: user.fullName,
-    role: user.role,
+    role: activeRole ?? user.role,
     storeId: storeId ?? null,
     profilePhotoUrl: user.profilePhotoUrl,
     emailVerified: user.emailVerified ?? false,
+    availablePortals: getAvailablePortals(user),
   };
 }
 

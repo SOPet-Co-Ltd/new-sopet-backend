@@ -19,13 +19,14 @@ import {
 } from '../../graphql/models/types';
 import { mapCustomerProfile, mapUserProfile } from '../../graphql/models/mappers';
 import { Customer } from '../../database/entities/customer.entity';
-import { User } from '../../database/entities/user.entity';
+import { User, UserRole } from '../../database/entities/user.entity';
 import {
   CustomerExistsByPhoneInput,
   RefreshTokenInput,
   SendCustomerOtpInput,
   VendorLoginInput,
   VerifyCustomerOtpInput,
+  SwitchPortalInput,
   SwitchStoreInput,
   UpdateUserProfileInput,
   ChangePasswordInput,
@@ -57,7 +58,7 @@ export class AuthResolver {
 
     if (result.user) {
       return {
-        user: mapUserProfile(result.user, storeId),
+        user: mapUserProfile(result.user, storeId, role),
       };
     }
 
@@ -169,6 +170,25 @@ export class AuthResolver {
 
   @Mutation(() => VendorAuthPayload)
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('vendor', 'admin', 'admin_staff')
+  @AllowSuspendedStore()
+  async switchPortal(
+    @CurrentUser('id') userId: string,
+    @Args('input') input: SwitchPortalInput,
+  ): Promise<VendorAuthPayload> {
+    const result = await this.authService.switchPortal(userId, input.portal, input.storeId);
+
+    return {
+      tokens: {
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+      },
+      user: mapUserProfile(result.user as User, result.storeId, result.activeRole),
+    };
+  }
+
+  @Mutation(() => VendorAuthPayload)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('vendor')
   @AllowSuspendedStore()
   async switchStore(
@@ -182,7 +202,7 @@ export class AuthResolver {
         accessToken: result.accessToken,
         refreshToken: result.refreshToken,
       },
-      user: mapUserProfile(result.user as User, input.storeId),
+      user: mapUserProfile(result.user as User, input.storeId, UserRole.VENDOR),
     };
   }
 
@@ -192,11 +212,12 @@ export class AuthResolver {
   @AllowSuspendedStore()
   async updateUserProfile(
     @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: string,
     @CurrentUser('storeId') storeId: string | undefined,
     @Args('input') input: UpdateUserProfileInput,
   ): Promise<UserProfile> {
     const user = await this.authService.updateUserProfile(userId, input);
-    return mapUserProfile(user, storeId);
+    return mapUserProfile(user, storeId, role);
   }
 
   @Mutation(() => MessagePayload)
