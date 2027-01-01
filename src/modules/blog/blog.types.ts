@@ -91,6 +91,9 @@ export class BlogPostType {
   @Field(() => [BlogFaqType])
   faqs!: BlogFaqType[];
 
+  @Field(() => String, { nullable: true })
+  customJsonLd!: string | null;
+
   @Field(() => [BlogRelatedLinkRefType])
   relatedLinkRefs!: BlogRelatedLinkRefType[];
 

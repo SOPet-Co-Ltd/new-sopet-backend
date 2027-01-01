@@ -87,6 +87,9 @@ export class BlogPost {
   @Column({ name: 'faqs', type: 'jsonb', default: [] })
   faqs!: BlogPostFaqRow[];
 
+  @Column({ name: 'custom_json_ld', type: 'text', nullable: true })
+  customJsonLd!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt!: Date;
 

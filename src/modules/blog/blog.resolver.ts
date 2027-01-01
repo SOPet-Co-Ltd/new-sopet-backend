@@ -52,6 +52,7 @@ async function mapBlogPostEntity(
     seoTitle: post.seoTitle,
     seoDescription: post.seoDescription,
     faqs: post.faqs ?? [],
+    customJsonLd: post.customJsonLd ?? null,
     relatedLinkRefs,
     relatedLinks,
   };
