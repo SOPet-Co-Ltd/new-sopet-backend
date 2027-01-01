@@ -5,23 +5,28 @@ import {
 } from './product-listing-kind.util';
 
 describe('product-listing-kind.util', () => {
-  it('applies normal-only filter when browsing without search', () => {
+  it('skips listingKind filter by default so special products stay in public listings and sitemap', () => {
     const queryBuilder = { andWhere: jest.fn() };
     applyPublicListingKindFilter(queryBuilder as never, 'product', {});
-    expect(queryBuilder.andWhere).toHaveBeenCalledWith('product.listingKind = :normalListingKind', {
-      normalListingKind: ProductListingKind.NORMAL,
-    });
-  });
-
-  it('skips filter when search is provided', () => {
-    const queryBuilder = { andWhere: jest.fn() };
-    applyPublicListingKindFilter(queryBuilder as never, 'product', { search: 'dog food' });
     expect(queryBuilder.andWhere).not.toHaveBeenCalled();
   });
 
-  it('skips filter for vendor allStatuses listings', () => {
+  it('applies normal-only filter when listingKind is explicitly requested', () => {
     const queryBuilder = { andWhere: jest.fn() };
-    applyPublicListingKindFilter(queryBuilder as never, 'product', { allStatuses: true });
+    applyPublicListingKindFilter(queryBuilder as never, 'product', {
+      listingKind: ProductListingKind.NORMAL,
+    });
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith('product.listingKind = :listingKind', {
+      listingKind: ProductListingKind.NORMAL,
+    });
+  });
+
+  it('skips filter for vendor allStatuses listings even if listingKind is set', () => {
+    const queryBuilder = { andWhere: jest.fn() };
+    applyPublicListingKindFilter(queryBuilder as never, 'product', {
+      allStatuses: true,
+      listingKind: ProductListingKind.NORMAL,
+    });
     expect(queryBuilder.andWhere).not.toHaveBeenCalled();
   });
 
